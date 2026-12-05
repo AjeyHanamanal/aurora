@@ -13,22 +13,22 @@
  */
 
 import assert from 'node:assert/strict';
-import { describe, it, afterEach } from 'node:test';
+import { describe, it } from 'node:test';
 
-import { AppError } from '../src/utils/errors.js';
-import { createYouTubeService } from '../src/services/youtube.service.js';
 import { createLiveStatusService } from '../src/services/live-status.service.js';
+import { createYouTubeService } from '../src/services/youtube.service.js';
+import { AppError } from '../src/utils/errors.js';
 import {
-  SAMPLE_CHANNELS,
-  silentLogger,
-  createTestAppWithLive,
-  createTestQuotaStore,
-  listen,
-  jsonResponse,
-  quotaBody,
-  liveVideoItem,
-  endedVideoItem,
-  channelSnippetItem,
+    channelSnippetItem,
+    createTestAppWithLive,
+    createTestQuotaStore,
+    endedVideoItem,
+    jsonResponse,
+    listen,
+    liveVideoItem,
+    quotaBody,
+    SAMPLE_CHANNELS,
+    silentLogger,
 } from './support.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -880,6 +880,69 @@ describe('GET /api/channels — extended live status fields', () => {
       assert.equal(typeof body.data.cache.ttlSeconds, 'number');
     } finally {
       await server.close();
+    }
+  });
+});
+
+// ── LiveStatusService — restart behaviour ─────────────────────────────────────
+
+describe('LiveStatusService — restart behaviour', () => {
+  it('skips interval check for channels with no in-memory state on restart', async () => {
+    // Simulate a server restart: quota-state has a recent timestamp (5 minutes
+    // ago) for 'nasa', but liveState is empty (fresh process). Discovery MUST
+    // still run because there is no in-memory status yet.
+    let clock = Date.now();
+
+    // Create a quota store whose persisted timestamp is 5 minutes in the past.
+    const { store: qs, cleanup } = createTestQuotaStore({ now: () => clock, dailyBudget: 80 });
+    try {
+      // Record a "previous session" discovery 5 minutes ago.
+      clock -= 5 * 60 * 1000;
+      qs.recordDiscovery('nasa');
+      clock += 5 * 60 * 1000; // restore to "now"
+
+      const liveYoutube = createYouTubeService({
+        apiKey: 'test-key',
+        timeoutMs: 1000,
+        logger: silentLogger,
+        fetchImpl: async (input) => {
+          const url = new URL(input);
+          if (url.pathname.endsWith('/search')) {
+            return jsonResponse(200, { items: [{ id: { videoId: 'vid-restart' } }] });
+          }
+          return jsonResponse(200, { items: [liveVideoItem('vid-restart')] });
+        },
+      });
+
+      // 2-hour interval — the 5-minute-old timestamp would normally block discovery.
+      const service = createLiveStatusService({
+        channels: [SAMPLE_CHANNELS[0]], // nasa only
+        youtube: liveYoutube,
+        quotaStore: qs,
+        liveDiscoveryIntervalMs: 7_200_000,
+        liveStatusCheckIntervalMs: 999 * 60 * 60 * 1000,
+        staleAfterMs: 180_000,
+        youtubeConfigured: true,
+        logger: silentLogger,
+        now: () => clock,
+      });
+
+      // registerChannelId simulates what server.js does after catalog pre-warm.
+      service.registerChannelId('nasa', NASA_UC);
+
+      // Run one discovery pass — must NOT be skipped despite recent quota timestamp.
+      await triggerDiscovery(service);
+
+      const entries = service.getAll(new Map([['nasa', NASA_UC]]));
+      const nasa = entries.find((e) => e.id === 'nasa');
+
+      // Channel must have resolved to live or offline, never stuck at unknown.
+      assert.notEqual(nasa.status, 'unknown', 'channel should not be unknown after restart discovery');
+      assert.equal(nasa.status, 'live');
+      assert.equal(nasa.liveVideoId, 'vid-restart');
+      assert.equal(nasa.isStale, false);
+    } finally {
+      cleanup();
     }
   });
 });

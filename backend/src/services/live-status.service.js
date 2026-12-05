@@ -2,26 +2,26 @@
  * Live broadcast discovery and verification service.
  *
  * ARCHITECTURE
- * ────────────
+ * ------------
  * Two independent background loops run on configurable intervals:
  *
  *   A. Discovery loop  (default: every 2 hours per channel)
  *      Calls search.list(channelId, eventType=live) for each channel whose
- *      last discovery is older than liveDiscoveryIntervalSeconds, subject to
- *      the daily search budget enforced by the quota store.
- *      Results are candidate video IDs — they must be verified before the
+ *      last SUCCESSFUL discovery is older than liveDiscoveryIntervalMs.
+ *      Subject to the daily search budget enforced by the quota store.
+ *      Results are candidate video IDs -- they must be verified before the
  *      status is changed.
  *
  *   B. Status-check loop  (default: every 60 seconds)
- *      Calls videos.list in a single batched request across all channels
- *      that have a known candidate video ID.
+ *      Calls videos.list in one batched request across all channels that have
+ *      a candidate video ID.
  *      Marks a channel LIVE when the video is confirmed still active.
  *      Marks a channel OFFLINE when verification returns no active broadcast
  *      AND no budget-permitted re-discovery finds an alternative.
  *      Falls back to UNKNOWN on API failure.
  *
  * SELECTION STRATEGY
- * ──────────────────
+ * ------------------
  * When search.list returns multiple candidate IDs:
  *   1. After getVideoDetails() filters out ended broadcasts, prefer the
  *      first video whose embeddable flag is true.
@@ -30,22 +30,31 @@
  *      first). This is deterministic given the same API response.
  *
  * STATUS SEMANTICS
- * ────────────────
- *   LIVE     – verified active broadcast found.
- *   OFFLINE  – successful verification found no active broadcast.
- *   UNKNOWN  – API unavailable, quota exhausted, or no prior result exists.
+ * ----------------
+ *   LIVE     -- verified active broadcast found.
+ *   OFFLINE  -- successful verification found no active broadcast.
+ *   UNKNOWN  -- API unavailable, quota exhausted, or no prior result exists.
  *
- * A channel is never moved from LIVE → OFFLINE solely because an API request
+ * A channel is never moved from LIVE -> OFFLINE solely because an API request
  * failed; it moves to UNKNOWN until the next successful check.
  *
  * QUOTA NOTES
- * ───────────
- * search.list = 100 units/call. Used only by discovery loop.
- * videos.list = 1 unit/call.  Used by status-check loop (batched).
+ * -----------
+ * search.list = 100 units/call. Used only by the discovery loop.
+ * videos.list = 1 unit/call.  Used by the status-check loop (batched).
  * With the default budget of 80 searches/day and 6 channels:
  *   Maximum discovery calls/channel/day: ~13 (every ~110 min).
- *   At the default 7200 s interval: 6 channels × 1 search per 2 h ≈ 72/day.
+ *   At the default 7200 s interval: 6 channels x 1 search per 2 h ~= 72/day.
  * Verify your project's actual quota in Google Cloud Console.
+ *
+ * BUG FIX (Phase 3B patch)
+ * ------------------------
+ * The original code called quotaStore.recordDiscovery() BEFORE the
+ * youtube.searchLiveVideos() API call. If that call failed (quota error,
+ * network error, bad API key, etc.) the timestamp was still written, blocking
+ * any retry for the full discovery interval (default 2 hours). The fix moves
+ * recordDiscovery() to AFTER a successful API response so failed attempts do
+ * not occupy a discovery slot.
  */
 
 import { AppError } from '../utils/errors.js';
@@ -91,13 +100,13 @@ export function createLiveStatusService(options) {
   /** @type {Map<string, ChannelLiveEntry>} */
   const liveState = new Map();
 
-  // ── Timer handles (kept for cleanup in tests) ──────────────────────────────
+  // -- Timer handles (kept for cleanup in tests) --
   /** @type {NodeJS.Timeout | null} */
   let discoveryTimer = null;
   /** @type {NodeJS.Timeout | null} */
   let statusCheckTimer = null;
 
-  // ── Public API ─────────────────────────────────────────────────────────────
+  // -- Public API --
 
   /**
    * Start background loops. Safe to call once from server.js.
@@ -114,7 +123,7 @@ export function createLiveStatusService(options) {
       statusCheckIntervalMs: liveStatusCheckIntervalMs,
     });
 
-    // Run discovery immediately (staggered per-channel), then on the interval.
+    // Run discovery immediately on startup, then on the interval.
     runDiscoveryPass().catch((error) => {
       logger.error('Initial discovery pass failed', { message: errorMessage(error) });
     });
@@ -126,7 +135,7 @@ export function createLiveStatusService(options) {
       });
     }, liveStatusCheckIntervalMs);
 
-    // Discovery re-run on its own interval.
+    // Discovery re-runs on its own interval.
     discoveryTimer = setInterval(() => {
       runDiscoveryPass().catch((error) => {
         logger.error('Discovery pass failed', { message: errorMessage(error) });
@@ -135,7 +144,7 @@ export function createLiveStatusService(options) {
   }
 
   /**
-   * Stop background loops. Used in tests and clean shutdown.
+   * Stop background loops. Used in tests and on clean shutdown.
    */
   function stop() {
     if (discoveryTimer) {
@@ -149,10 +158,9 @@ export function createLiveStatusService(options) {
   }
 
   /**
-   * Return the current live state for every channel, merged with optional
-   * resolved youtubeChannelId entries supplied by the catalog.
+   * Return the current live state for every channel.
    *
-   * @param {ReadonlyMap<string, string>} channelIdMap  Map of internal id → UC… id.
+   * @param {ReadonlyMap<string, string>} channelIdMap  Map of internal id -> UC... id.
    */
   function getAll(channelIdMap) {
     const nowMs = now();
@@ -179,25 +187,42 @@ export function createLiveStatusService(options) {
     });
   }
 
-  // ── Discovery pass ─────────────────────────────────────────────────────────
+  // -- Discovery pass --
 
   /**
-   * For each channel whose last discovery is older than the interval AND the
-   * daily budget permits, run search.list and store candidate video IDs.
+   * For each channel whose last SUCCESSFUL discovery is older than the interval
+   * AND the daily budget permits, run search.list and store candidate video IDs.
    * Channels are processed sequentially to avoid parallel quota consumption.
+   *
+   * KEY FIX: recordDiscovery() is called only AFTER a successful API response.
+   * A failed call does not write a timestamp, so the next scheduler tick will
+   * retry immediately rather than waiting the full interval.
+   *
+   * RESTART FIX: The interval check is skipped when this channel has no
+   * in-memory state yet (i.e. the process just restarted). The quota-state
+   * timestamp gates periodic re-discovery only, not the initial post-restart
+   * population of an empty liveState. This costs at most one search.list call
+   * per channel per restart, well within the daily budget.
    */
   async function runDiscoveryPass() {
     for (const channel of channels) {
       const entry = liveState.get(channel.id);
       const youtubeChannelId = entry?.youtubeChannelId ?? null;
 
-      // Skip if the channel has no resolved UC… id yet.
+      // Skip if the channel has no resolved UC... id yet.
       if (!youtubeChannelId) {
         continue;
       }
 
+      // Skip if still within the discovery interval since the last SUCCESS —
+      // but only when we already have an in-memory status for this channel.
+      // On restart, liveState entries are freshly created by registerChannelId()
+      // with status:'unknown' and updatedAtMs:null, meaning we have no real
+      // data yet. In that case we must run discovery regardless of what the
+      // persisted quota-state timestamp says.
+      const hasInMemoryStatus = entry.updatedAtMs !== null;
       const elapsed = quotaStore.msSinceLastDiscovery(channel.id);
-      if (elapsed < liveDiscoveryIntervalMs) {
+      if (hasInMemoryStatus && elapsed < liveDiscoveryIntervalMs) {
         continue;
       }
 
@@ -211,10 +236,14 @@ export function createLiveStatusService(options) {
         continue;
       }
 
-      quotaStore.recordDiscovery(channel.id);
-
+      // --- FIX: recordDiscovery moved INSIDE try, AFTER successful API call ---
       try {
         const candidateIds = await youtube.searchLiveVideos(youtubeChannelId);
+
+        // Only record the timestamp when the API call actually succeeded.
+        // This prevents a failed search from blocking retries for 2 hours.
+        quotaStore.recordDiscovery(channel.id);
+
         logger.info('Discovery completed', {
           channelId: channel.id,
           candidates: candidateIds.length,
@@ -231,13 +260,15 @@ export function createLiveStatusService(options) {
       } catch (error) {
         const code = error instanceof AppError ? error.code : 'UNKNOWN';
         logger.error('Discovery failed', { channelId: channel.id, code });
-        // API failure → unknown, never fabricate offline.
+        // Do NOT record the discovery timestamp.
+        // The next scheduler tick will retry this channel immediately.
+        // API failure -> unknown, never fabricate offline.
         setStatus(channel.id, 'unknown', null, null);
       }
     }
   }
 
-  // ── Status-check pass ──────────────────────────────────────────────────────
+  // -- Status-check pass --
 
   /**
    * Re-verify all channels that have a known live video ID in one batched
@@ -245,8 +276,6 @@ export function createLiveStatusService(options) {
    * for discovery).
    */
   async function runStatusCheckPass() {
-    // Build the batch: collect one video ID per channel (the current liveVideoId
-    // or the first candidate if none confirmed yet).
     /** @type {{ channelId: string, youtubeChannelId: string, videoId: string }[]} */
     const batch = [];
     for (const channel of channels) {
@@ -298,7 +327,7 @@ export function createLiveStatusService(options) {
           // Video no longer active. Attempt replacement if budget permits.
           const replaced = await tryReplacement(channelId, youtubeChannelId, videoId);
           if (!replaced) {
-            // No replacement found and no API failure — channel is offline.
+            // No replacement found and no API failure -- channel is offline.
             setStatus(channelId, 'offline', null, updatedAt);
           }
         }
@@ -313,7 +342,7 @@ export function createLiveStatusService(options) {
     }
   }
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
+  // -- Helpers --
 
   /**
    * Verify specific video IDs for a single channel and pick the best primary.
@@ -328,7 +357,6 @@ export function createLiveStatusService(options) {
     }
 
     const details = await youtube.getVideoDetails(candidateIds);
-    // Filter to confirmed-live items (mapVideo already excludes ended).
     const live = details.filter((d) => d !== null);
 
     if (live.length === 0) {
@@ -363,7 +391,8 @@ export function createLiveStatusService(options) {
   /**
    * When a currently-known video is no longer active, attempt a fresh
    * discovery if budget and interval permit. Returns true if a live
-   * replacement was found, false if offline (no API error).
+   * replacement was found (or the attempt errored -- handled as unknown),
+   * false if the channel is definitively offline.
    * @param {string} channelId
    * @param {string} youtubeChannelId
    * @param {string} endedVideoId
@@ -377,15 +406,16 @@ export function createLiveStatusService(options) {
     if (!quotaStore.tryConsumeSearch()) {
       logger.info('Search budget exhausted; cannot attempt replacement', { channelId });
       setStatus(channelId, 'unknown', null, null);
-      return true; // "handled" — do not set offline
+      return true; // "handled" -- do not set offline
     }
-
-    quotaStore.recordDiscovery(channelId);
 
     try {
       const candidateIds = await youtube.searchLiveVideos(youtubeChannelId);
-      const filtered = candidateIds.filter((id) => id !== endedVideoId);
 
+      // Record only on success.
+      quotaStore.recordDiscovery(channelId);
+
+      const filtered = candidateIds.filter((id) => id !== endedVideoId);
       if (filtered.length === 0) {
         return false; // offline
       }
@@ -393,8 +423,9 @@ export function createLiveStatusService(options) {
       await verifyChannel(channelId, youtubeChannelId, filtered);
       return true;
     } catch {
+      // Do not record discovery timestamp on failure.
       setStatus(channelId, 'unknown', null, null);
-      return true; // API error → unknown, not offline
+      return true; // API error -> unknown, not offline
     }
   }
 
@@ -441,10 +472,18 @@ export function createLiveStatusService(options) {
     }
   }
 
-  return { start, stop, getAll, registerChannelId, _runDiscoveryPass: runDiscoveryPass, _runStatusCheckPass: runStatusCheckPass };
+  return {
+    start,
+    stop,
+    getAll,
+    registerChannelId,
+    // Test backdoor -- allows unit tests to trigger a single pass synchronously.
+    _runDiscoveryPass: runDiscoveryPass,
+    _runStatusCheckPass: runStatusCheckPass,
+  };
 }
 
-// ── Private types ─────────────────────────────────────────────────────────────
+// -- Private helpers --
 
 /**
  * @param {string} channelId
