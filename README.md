@@ -1,56 +1,55 @@
-# Welcome to your Expo app 👋
+# Aurora Stream
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Premium dark-blue mobile app (Expo / React Native) that will aggregate six YouTube channels, show live status, and play supported live broadcasts in-app.
 
-## Get started
+**Phase 1 foundation only.** This repository is not ready for App Store or Google Play submission.
 
-1. Install dependencies
+## Requirements
 
-   ```bash
-   npm install
-   ```
+- Node.js 22.13+ (Expo SDK 58)
+- npm
+- Expo Go or a development build for device/simulator
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Setup
 
 ```bash
-npm run reset-project
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Then press `a` (Android), `i` (iOS, macOS + Xcode), or scan the QR code with Expo Go.
 
-### Other setup steps
+## Scripts
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+| Command | Purpose |
+| --- | --- |
+| `npx expo start` | Dev server |
+| `npx tsc --noEmit` | Typecheck |
+| `npx expo-doctor` | Dependency/config diagnostics |
+| `npm run lint` | Lint (`expo lint`; ESLint is installed on first run if missing) |
 
-## Learn more
+## Project layout
 
-To learn more about developing your project with Expo, look at the following resources:
+Routes live in `src/app/` (Expo SDK 55+ template). Shared code is under `src/` (`components`, `constants`, `config`, `hooks`, `services`, `types`, `utils`).
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Temporary channels
 
-## Join the community
+Development handles are listed in `src/config/channels.ts`. Canonical YouTube channel IDs are unset. Live status is not claimed.
 
-Join our community of developers creating universal apps.
+## Identifiers (provisional)
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Must be confirmed with the client before production registration:
+
+- Android package: `com.aurorastream.app`
+- iOS bundle identifier: `com.aurorastream.app`
+
+## Documentation
+
+- [Requirements](docs/REQUIREMENTS.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Development plan](docs/DEVELOPMENT_PLAN.md)
+- [Project status](docs/PROJECT_STATUS.md)
+
+## Process
+
+Waterfall: finish the current phase, then wait for approval. Do not start Phase 2 until approved.

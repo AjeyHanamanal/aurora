@@ -1,0 +1,34 @@
+---
+description: Aurora Stream architecture, waterfall phases, and production coding constraints
+alwaysApply: true
+---
+
+# Aurora Stream — project rules
+
+Follow `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT_PLAN.md`, and `docs/PROJECT_STATUS.md`.
+
+## Process
+
+- Strict Waterfall: implement only the approved phase. Do not start the next phase without explicit user approval.
+- Do not build future features early (player, YouTube API, backend, EAS production, auth, payments).
+- Preserve working behavior unless the current phase requires a change.
+
+## Stack
+
+- TypeScript throughout (`strict`).
+- Expo managed workflow, Expo Router (`src/app/` only — no duplicate `app/` router).
+- Keep Android and iOS compatible. Prefer Expo modules. Use `npx expo install` for Expo-managed packages.
+- Do not upgrade Expo, React, or React Native unless the user asks.
+
+## Security and data integrity
+
+- Never put API keys, tokens, or secrets in mobile code, git, or client config.
+- YouTube Data API keys belong on the backend (later phase).
+- Never fabricate API responses, channel IDs, video IDs, viewer counts, or live/offline status.
+- Channel status is `live` | `offline` | `unknown`. Use `unknown` until a verified backend result exists.
+
+## Dependencies and verification
+
+- Avoid new dependencies unless they are required and SDK-compatible.
+- After every phase: `npx tsc --noEmit`, `npx expo-doctor`, and `npm run lint` if ESLint is configured.
+- Report remaining issues honestly. Do not claim store-ready status until that phase is complete and verified.
