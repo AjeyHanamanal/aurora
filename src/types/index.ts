@@ -20,42 +20,57 @@ export interface ChannelConfig {
   youtubeChannelId: string | null;
 }
 
-export interface LiveStreamMetadata {
-  /** YouTube video ID of the current live broadcast, when known. */
-  videoId: string | null;
-  title: string | null;
-  startedAt: string | null;
-  concurrentViewers: number | null;
-}
-
-export interface ChannelLiveState {
-  /** Internal application channel id (`ChannelConfig.id`). */
-  channelId: string;
+/**
+ * Full channel record returned by GET /api/channels.
+ * Fields come from two sources:
+ *   - Metadata (name, thumbnail, description): from YouTube channels.list
+ *   - Live status (status, liveVideoId, …): from YouTube search.list + videos.list
+ */
+export interface ApiChannel {
+  id: string;
+  youtubeChannelId: string | null;
+  youtubeHandle: string;
+  name: string | null;
+  /** Channel profile thumbnail URL. */
+  thumbnailUrl: string | null;
+  description: string | null;
+  /** Live status verified by the backend. */
   status: ChannelStatus;
-  stream: LiveStreamMetadata | null;
-  lastCheckedAt: string | null;
+  liveVideoId: string | null;
+  liveTitle: string | null;
+  liveDescription: string | null;
+  /** Thumbnail from the active live video (higher quality than the channel thumbnail). */
+  liveThumbnailUrl: string | null;
+  /** Null when unavailable or not live. Never fabricated. */
+  concurrentViewers: number | null;
+  actualStartTime: string | null;
+  /** Whether the live stream allows in-app embedding. Null when not live. */
+  embeddable: boolean | null;
+  lastDiscoveryAt: string | null;
+  lastStatusCheckAt: string | null;
+  updatedAt: string | null;
+  /** True when the status record is older than the backend's stale threshold. */
+  isStale: boolean;
+  resolutionError?: { code: string; message: string };
 }
 
-export interface NetworkError {
-  code: 'NETWORK' | 'TIMEOUT' | 'HTTP' | 'PARSE' | 'UNKNOWN';
-  message: string;
-  statusCode?: number;
-  retryable: boolean;
+export interface ApiChannelsCache {
+  fresh: boolean;
+  stale: boolean;
+  cachedAt: string;
+  expiresAt: string;
+  ttlSeconds: number;
+  staleReason: string | null;
 }
 
-export interface ApiSuccess<T> {
-  ok: true;
-  data: T;
+export interface ApiChannelsData {
+  channels: ApiChannel[];
+  cache: ApiChannelsCache;
 }
 
-export interface ApiFailure {
-  ok: false;
-  error: NetworkError;
-}
-
-export type ApiResponse<T> = ApiSuccess<T> | ApiFailure;
-
-export interface ChannelStatusPayload {
-  channels: ChannelLiveState[];
-  fetchedAt: string;
+export interface ApiHealth {
+  name: string;
+  status: 'ok';
+  timestamp: string;
+  youtubeConfigured: boolean;
 }

@@ -6,7 +6,7 @@ Complete one phase. Wait for approval before the next.
 
 ## Day 1 — Phase 1: Foundation
 
-Branded splash was requested ahead of Day 5 and is in place. Do not start Phase 2 until it is approved.
+The foundation and branded splash are in place.
 
 - Inspect Expo SDK 58 project
 - Clean starter UI
@@ -24,21 +24,17 @@ Branded splash was requested ahead of Day 5 and is in place. Do not start Phase 
 - Manual refresh control (UI only)
 - Placeholder thumbnails until verified assets exist
 
-## Day 3 — Phase 3: Player shell
+## Day 3 — Phase 3: Backend and mobile integration
 
-- Player route and WebView IFrame integration
-- Channel switching UI
-- Unsupported-embed and unknown-status handling
-- Still no YouTube Data API
+- Phase 3A added the Express service, YouTube channel metadata and caching.
+- Phase 3B added quota-aware live discovery and verification.
+- Phase 3C integrates the splash and home grid with the API, including LAN development, active-only polling, retries and stale status handling.
 
-## Day 4 — Phase 4: Backend and API (separate service)
+## Day 4 — Phase 4A: Player and embedding
 
-Phase 3A is in place ahead of this day: Express, official Data API channel metadata, and an in-memory cache. Still not done: live status, the mobile API client, and deployment.
-
-- Express API, server-side YouTube Data API v3
-- Resolve and cache canonical channel IDs
-- Live status endpoint with quota-aware caching
-- Mobile services layer consuming only this API
+- Wait for Phase 3C approval.
+- Implement the player route and YouTube IFrame integration.
+- Handle embedding permission, unavailable video and channel switching.
 
 ## Day 5 — Phase 5: Resilience
 
@@ -60,10 +56,10 @@ Phase 3A is in place ahead of this day: Express, official Data API channel metad
 - Preview/production builds
 - Store listing drafts — **not** a claim of approval
 
-## Planned backend integration
+## Backend operation and deployment
 
 - Hosted Node.js + Express (or equivalent) over HTTPS
-- Endpoints (indicative): health, channel config, live status
+- The API provides GET /api/health for diagnostics and GET /api/channels for the mobile catalog.
 - Cache live lookups (tens of seconds to minutes) to protect quota
 - Map handles → verified UC channel IDs once, then reuse
 
@@ -88,4 +84,4 @@ Apple and Google reject thin web wrappers and apps whose primary value is openin
 - Clear privacy policy, data-use disclosures
 - Accurate metadata: do not claim “live” unless verified
 - YouTube ToS: no API key in the app; respect playback and branding rules
-- This Phase 1 build is a foundation screen only and is **not** store-ready
+- Store-build preparation follows playback and device validation.

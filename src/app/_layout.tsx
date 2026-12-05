@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { Colors } from '@/constants/theme';
 import '@/global.css';
+import { ChannelsProvider } from '@/hooks/ChannelsContext';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -28,28 +29,35 @@ const navigationTheme = {
 export default function RootLayout() {
   return (
     <ThemeProvider value={navigationTheme}>
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: Colors.background },
-        }}
-      >
-        <Stack.Screen
-          name="index"
-          options={{
-            animation: 'none',
-            gestureEnabled: false,
+      {/*
+        ChannelsProvider sits outside the navigator so both the splash screen
+        (index route) and the home screen share the same fetch result without
+        issuing duplicate API requests.
+      */}
+      <ChannelsProvider>
+        <StatusBar style="light" />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: Colors.background },
           }}
-        />
-        <Stack.Screen
-          name="home"
-          options={{
-            animation: 'fade',
-            gestureEnabled: true,
-          }}
-        />
-      </Stack>
+        >
+          <Stack.Screen
+            name="index"
+            options={{
+              animation: 'none',
+              gestureEnabled: false,
+            }}
+          />
+          <Stack.Screen
+            name="home"
+            options={{
+              animation: 'fade',
+              gestureEnabled: true,
+            }}
+          />
+        </Stack>
+      </ChannelsProvider>
     </ThemeProvider>
   );
 }

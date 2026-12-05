@@ -40,7 +40,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/channels.test.mjs"
   },
   "private": true
 }

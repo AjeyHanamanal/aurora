@@ -10,18 +10,26 @@ import { LiveStatusBadge } from '@/components/splash/LiveStatusBadge';
 import { LoadingRing } from '@/components/splash/LoadingRing';
 import { SplashBackground } from '@/components/splash/SplashBackground';
 import { Colors, Spacing, SPLASH_DURATION_MS } from '@/constants/theme';
+import { useChannels } from '@/hooks/useChannels';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 /**
  * Animated branded splash. Distinct from the native Expo launch splash,
- * which is hidden as this screen mounts. Navigation is timer-based and
- * does not wait on the network.
+ * which is hidden as this screen mounts.
+ *
+ * Navigation is timer-based and does not wait on the network — the
+ * ~1.8 s duration allows the ChannelsProvider to begin its first fetch
+ * in the background. The live count badge updates if the fetch resolves
+ * before navigation fires.
  */
 export function SplashScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const { width, height } = useWindowDimensions();
+
+  // Read from the shared context — no additional fetch here.
+  const { verifiedLiveCount, initialised, statusAvailable } = useChannels();
 
   const [bgOpacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
   const [logoOpacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
@@ -35,11 +43,13 @@ export function SplashScreen() {
   const wordmarkWidth = Math.min(width - Spacing.lg * 2, 420);
   const ringSize = Math.round(Math.min(Math.max(width * 0.16, 58), 76));
 
+  // Prevent Android hardware back from reopening the splash
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => subscription.remove();
   }, []);
 
+  // Timer-based navigation — does not block on network
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
@@ -54,12 +64,14 @@ export function SplashScreen() {
     };
   }, [router]);
 
+  // Hide the native Expo splash screen
   useEffect(() => {
     void ExpoSplashScreen.hideAsync().catch(() => {
       // Already hidden, or unavailable in this runtime.
     });
   }, []);
 
+  // Animate in
   useEffect(() => {
     if (reduceMotion) {
       bgOpacity.setValue(1);
@@ -134,7 +146,10 @@ export function SplashScreen() {
         </Animated.View>
 
         <Animated.View style={[styles.badge, { opacity: badgeOpacity }]}>
-          <LiveStatusBadge />
+          <LiveStatusBadge
+            liveCount={statusAvailable ? verifiedLiveCount : null}
+            unavailable={initialised && !statusAvailable}
+          />
         </Animated.View>
 
         <Animated.View style={[styles.ring, { opacity: ringOpacity }]}>

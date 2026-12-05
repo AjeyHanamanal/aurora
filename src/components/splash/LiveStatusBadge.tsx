@@ -1,32 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { MAX_CONFIGURED_CHANNELS } from '@/config/channels';
 import { Colors, Radii, Spacing, Typography } from '@/constants/theme';
 
 type LiveStatusBadgeProps = {
-  /**
-   * Verified live channel count from the backend.
-   * Leave null until a real result exists — never invent counts.
-   */
-  liveCount?: number | null;
-  /** Override the default checking label. */
-  checkingLabel?: string;
+  liveCount: number | null;
+  unavailable: boolean;
 };
 
-/**
- * Glass-style status chip under the wordmark.
- * Splash shows a checking state. A numeric label is used only when a
- * verified count is passed in later (capped at the configured maximum).
- */
-export function LiveStatusBadge({
-  liveCount = null,
-  checkingLabel = 'CHECKING LIVE CHANNELS',
-}: LiveStatusBadgeProps) {
-  const hasVerifiedCount = typeof liveCount === 'number' && Number.isFinite(liveCount) && liveCount >= 0;
-
-  const label = hasVerifiedCount
-    ? `${Math.min(liveCount, MAX_CONFIGURED_CHANNELS)} OF ${MAX_CONFIGURED_CHANNELS} LIVE`
-    : checkingLabel;
+export function LiveStatusBadge({ liveCount, unavailable }: LiveStatusBadgeProps) {
+  const label = liveCount !== null
+    ? `${liveCount} LIVE ${liveCount === 1 ? 'CHANNEL' : 'CHANNELS'} NOW`
+    : unavailable ? 'LIVE STATUS UNAVAILABLE' : 'CHECKING LIVE CHANNELS';
 
   return (
     <View style={styles.badge} accessibilityRole="text" accessibilityLabel={label}>
