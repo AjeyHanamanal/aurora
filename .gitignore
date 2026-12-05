@@ -32,6 +32,9 @@ yarn-error.*
 
 # local env files
 .env*.local
+backend/.env
+backend/.env.*
+!backend/.env.example
 
 # typescript
 *.tsbuildinfo
@@ -41,3 +44,6 @@ example
 # generated native folders
 /ios
 /android
+
+/NUL
+.kiro/

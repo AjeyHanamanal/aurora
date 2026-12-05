@@ -1,0 +1,22 @@
+{
+  "name": "aurora-stream-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aurora Stream API — YouTube channel metadata for the mobile app.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/health.test.js tests/channels-config.test.js tests/channels-api.test.js tests/live-status.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0"
+  }
+}

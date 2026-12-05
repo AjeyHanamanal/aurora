@@ -1,0 +1,38 @@
+[
+  {
+    "id": "nasa",
+    "displayName": "NASA",
+    "youtubeHandle": "@NASA",
+    "youtubeUrl": "https://www.youtube.com/@NASA"
+  },
+  {
+    "id": "sky-news",
+    "displayName": "Sky News",
+    "youtubeHandle": "@SkyNews",
+    "youtubeUrl": "https://www.youtube.com/@SkyNews"
+  },
+  {
+    "id": "al-jazeera-english",
+    "displayName": "Al Jazeera English",
+    "youtubeHandle": "@aljazeeraenglish",
+    "youtubeUrl": "https://www.youtube.com/@aljazeeraenglish"
+  },
+  {
+    "id": "lofi-girl",
+    "displayName": "Lofi Girl",
+    "youtubeHandle": "@LofiGirl",
+    "youtubeUrl": "https://www.youtube.com/@LofiGirl"
+  },
+  {
+    "id": "dw-news",
+    "displayName": "DW News",
+    "youtubeHandle": "@dwnews",
+    "youtubeUrl": "https://www.youtube.com/@dwnews"
+  },
+  {
+    "id": "bloomberg-television",
+    "displayName": "Bloomberg",
+    "youtubeHandle": "@markets",
+    "youtubeUrl": "https://www.youtube.com/@markets"
+  }
+]

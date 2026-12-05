@@ -8,18 +8,27 @@
 - Expo Router with routes in `src/app/` (SDK 55+ default; do not add a root `app/` directory)
 - Entry: `expo-router/entry` (`package.json` `main`)
 
-## Target architecture (later phases)
+## Target architecture
 
 ```
 [Expo app]  -->  [HTTPS API]  -->  [YouTube Data API v3]
      |                 |
-     |                 +-- cache (channel IDs, live status, quotas)
-     +-- WebView IFrame Player (playback only, no API key)
+     |                 +-- cache (channel IDs, later live status, quotas)
+     +-- WebView IFrame Player (playback only, no API key; not built yet)
 ```
 
 - Mobile app never holds the YouTube API key.
-- Channel configuration is served as JSON from the backend so the client can change channels without a rebuild.
-- Backend caches live lookups to stay within YouTube quota.
+- Channel configuration for the API lives in `backend/src/config/channels.json`, separate from the mobile list.
+- The API is not wired to the app yet.
+
+## Backend (Phase 3A)
+
+`backend/` is its own Node.js package (ES modules, native `fetch`).
+
+- `GET /api/health` — process health; reports whether a YouTube key is configured, never the key
+- `GET /api/channels` — six channels, canonical id and snippet when YouTube returns them, `status: unknown`, `liveVideoId: null`
+- In-memory metadata cache for one process. Replace it before running more than one instance.
+- Live `search.list` discovery is not implemented.
 
 ## Repository layout
 
@@ -27,11 +36,12 @@
 src/app/           Expo Router screens and layouts
 src/components/    Reusable UI
 src/constants/     Theme tokens
-src/config/        Temporary local channel list (replaced by remote config later)
-src/hooks/         Shared hooks (empty until needed)
-src/services/      API clients (empty until backend phase)
+src/config/        Temporary local channel list (mobile; not yet loaded from the API)
+src/hooks/         Shared hooks
+src/services/      Mobile API clients (empty until the app is connected)
 src/types/         Domain models
 src/utils/         Pure helpers (empty until needed)
+backend/           Express API (own package.json; not deployed)
 assets/            Icons and splash artwork
 docs/              Requirements, plan, status
 ```
@@ -68,7 +78,7 @@ No checked-in `ios/` or `android/` folders (Continuous Native Generation). Confi
 ## Security
 
 - No secrets in the mobile app, `.env` committed to git, or remote JSON that ships in the binary.
-- YouTube API key: backend environment only, later phase.
+- YouTube API key: `backend/.env` only. That file is gitignored. The key is not logged and is not returned by the API.
 - Embed playback uses public IFrame parameters, not Data API credentials.
 
 ## Playback constraint

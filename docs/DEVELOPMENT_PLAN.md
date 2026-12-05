@@ -33,6 +33,8 @@ Branded splash was requested ahead of Day 5 and is in place. Do not start Phase 
 
 ## Day 4 — Phase 4: Backend and API (separate service)
 
+Phase 3A is in place ahead of this day: Express, official Data API channel metadata, and an in-memory cache. Still not done: live status, the mobile API client, and deployment.
+
 - Express API, server-side YouTube Data API v3
 - Resolve and cache canonical channel IDs
 - Live status endpoint with quota-aware caching
