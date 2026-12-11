@@ -2,6 +2,18 @@ import { AppError } from '../utils/errors.js';
 
 const NODE_ENVIRONMENTS = new Set(['development', 'test', 'production']);
 
+function readWebOrigins(value = '') {
+  return value.split(',').map((origin) => origin.trim()).filter(Boolean).map((origin) => {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol === 'https:' && parsed.origin === origin) return origin;
+    } catch {
+      // Configuration errors are reported without echoing the input.
+    }
+    throw new AppError('CONFIGURATION', 'WEB_ALLOWED_ORIGINS must contain HTTPS origins only.');
+  });
+}
+
 /**
  * Read and validate process environment. The YouTube API key may be empty so
  * the health endpoint can run before credentials exist.
@@ -21,6 +33,7 @@ export function loadEnv(source = process.env) {
   return {
     port: readInteger(source.PORT, 'PORT', 5000, 1, 65535),
     nodeEnv,
+    webOrigins: readWebOrigins(source.WEB_ALLOWED_ORIGINS),
     youtubeApiKey,
     youtubeConfigured: youtubeApiKey.length > 0,
     youtubeRequestTimeoutMs: readInteger(
@@ -33,7 +46,7 @@ export function loadEnv(source = process.env) {
     channelMetadataCacheTtlSeconds: readInteger(
       source.CHANNEL_METADATA_CACHE_TTL_SECONDS,
       'CHANNEL_METADATA_CACHE_TTL_SECONDS',
-      3600,
+      86_400,
       1,
       604_800,
     ),
@@ -65,7 +78,7 @@ export function loadEnv(source = process.env) {
       'YOUTUBE_DAILY_SEARCH_BUDGET',
       80,
       1,
-      10_000,
+      100,
     ),
     // A live-status entry older than this (seconds) is flagged `isStale: true`
     // in the channels response. Default: 180 s = 3 minutes.

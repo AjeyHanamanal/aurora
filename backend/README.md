@@ -1,6 +1,6 @@
-# Aurora Stream API
+# PNS Media backend
 
-Local Node.js API for Aurora Stream. It resolves the six configured YouTube channels through the official YouTube Data API v3, caches channel metadata, discovers active live broadcasts, and serves accurate live status to the mobile app.
+Local Node.js API for PNS Media. It resolves the six configured YouTube channels through the official YouTube Data API v3, caches channel metadata, discovers active live broadcasts, and serves accurate live status to the mobile app.
 
 This service does not store an API key in the repository and does not fabricate live statuses or viewer counts.
 
@@ -92,7 +92,7 @@ Works without a YouTube API key. Never returns the key.
 
 Returns the six configured channels with YouTube metadata and live status.
 
-**When YouTube is configured and the background scheduler has run:**
+Abbreviated example with an offline channel after the scheduler has run.
 
 ```json
 {
@@ -100,23 +100,14 @@ Returns the six configured channels with YouTube metadata and live status.
   "data": {
     "channels": [
       {
-        "id": "nasa",
-        "youtubeChannelId": "UCNASA",
-        "youtubeHandle": "@NASA",
-        "name": "NASA",
-        "thumbnailUrl": "https://yt3.ggpht.com/example",
-        "description": "Channel description.",
-        "status": "live",
-        "liveVideoId": "dQw4w9WgXcQ",
-        "liveTitle": "NASA Live: Artemis Launch",
-        "liveDescription": "Watch the live coverage.",
-        "liveThumbnailUrl": "https://i.ytimg.com/vi/example/maxresdefault.jpg",
-        "concurrentViewers": 142000,
-        "actualStartTime": "2026-12-05T10:00:00Z",
-        "embeddable": true,
-        "lastDiscoveryAt": "2026-12-05T11:00:00.000Z",
-        "lastStatusCheckAt": "2026-12-05T11:01:00.000Z",
-        "updatedAt": "2026-12-05T11:01:00.000Z",
+        "id": "sampoorna-news",
+        "youtubeChannelId": "UC_fA0zorI0nG9vHHmv4-0ww",
+        "youtubeHandle": "@sampoornanewschannel",
+        "name": "Sampoorna News",
+        "status": "offline",
+        "liveVideoId": null,
+        "concurrentViewers": null,
+        "embeddable": null,
         "isStale": false
       }
     ],
@@ -142,7 +133,7 @@ Returns the six configured channels with YouTube metadata and live status.
 
 **Live fields when status is `"offline"` or `"unknown"`:** all null.
 
-**`isStale`:** `true` when the last status check is older than `LIVE_STATUS_STALE_AFTER_SECONDS`. Always `true` before the first check completes.
+**`isStale`:** Unknown status is stale. Live status expires after `LIVE_STATUS_STALE_AFTER_SECONDS`. Confirmed offline status remains fresh through its discovery interval and a grace period equal to the greater of the live stale window and the scheduler tick interval.
 
 **`embeddable`:** `false` does not change `status`. A non-embeddable broadcast is still `"live"`.
 
@@ -173,20 +164,28 @@ Automated tests (no real quota used):
 npm test
 ```
 
+## Broadcast recovery
+
+The backend saves verified video IDs alongside its quota state and rechecks ownership and active status after restart. Recent uploads can supply additional active candidates through the official API. Upcoming broadcasts are excluded. Once quota permits, normal live discovery finds streams absent from the playlist.
+
+## Channel details
+
+`GET /api/channels/:channelId/videos` accepts configured channel slugs only. The response uses `{ ok: true, data: { channel, cache, videos, updatedAt, stale } }`. It may also return `unavailable` or `quotaExhausted` when a fresh list could not be loaded. `channel` includes canonical identity, profile image, description, optional subscriber count, uploads playlist ID and independently verified live fields. `videos` includes up to five deduplicated public embeddable uploads and completed broadcasts, with title, image, date and optional ISO duration. Unknown slugs return HTTP 404 before any upstream lookup.
+
+Channel metadata defaults to 24 hours. Existing deployments may still set a shorter TTL in their private backend `.env`. Uploads refresh every five minutes using one playlist request and up to one batched videos request per channel. The scheduler can look for completed broadcasts when the playlist yields fewer than five. Archive discovery attempts are limited to once per channel per 24 hours, reuse the same daily search cap, and preserve 12 remaining slots for live discovery. Failures use stale uploads where available and pause repeated cache misses for 60 seconds.
+
+One continuously running instance at the defaults can make up to 3,456 general requests per 24 hours for uploads, 1,440 for live verification, 7 for catalog initialization, and up to 80 follow-up video lookups tied to searches, about 4,983 general units in total. The six archive searches are included in the shared cap of 80 live and archive search calls. Manual refresh uses the same caches and adds no separate allowance. Failures, restarts, configuration and longer Pacific quota days can change the estimate. The persistent backend guard caps general requests at 9,500 and limits searches separately. Verify actual allocation in Google Cloud before changing the search cap. [YouTube quota calculator](https://developers.google.com/youtube/data/determine_quota_cost)
+
+Set `WEB_ALLOWED_ORIGINS` to comma-separated HTTPS origins for separately hosted production web clients. Same-origin and native requests do not require this setting.
+
 ## Background scheduler
 
-When YouTube is configured, two background loops start automatically at process start:
+When YouTube is configured, the scheduler runs at startup and every `LIVE_STATUS_CHECK_INTERVAL_SECONDS` (60 seconds by default).
 
-**A. Discovery loop** (every `LIVE_DISCOVERY_INTERVAL_SECONDS`, default 2 h per channel)
-- Calls `search.list` with `eventType=live` for each channel.
-- Subject to `YOUTUBE_DAILY_SEARCH_BUDGET`. If the budget is exhausted, the channel moves to `unknown` rather than keeping a stale `live` state.
-- Results are candidate video IDs, not confirmed statuses.
-
-**B. Status-check loop** (every `LIVE_STATUS_CHECK_INTERVAL_SECONDS`, default 60 s)
-- Calls `videos.list` in one batched request across all channels that have a candidate ID.
-- Confirms `live`, detects ended broadcasts, and attempts replacement discovery when budget allows.
-- A channel only moves to `offline` after a *successful* API call returns no active broadcast.
-- API failures move channels to `unknown`, never `offline`.
+- The scheduler uses one batched `videos.list` request to verify known broadcasts and keeps candidate IDs for retry after a transient verification failure.
+- Discovery uses `search.list` for channels without a known broadcast. A confirmed offline channel waits for `LIVE_DISCOVERY_INTERVAL_SECONDS` before another search. Failed discovery backs off before retrying.
+- Searches are limited by `YOUTUBE_DAILY_SEARCH_BUDGET`. If the cap is reached, new broadcasts may remain unverified until the Pacific-time quota reset. Known broadcasts can still be checked using `videos.list`.
+- A channel moves to `offline` only when a successful check finds no active broadcast.
 
 **Selection strategy** when multiple candidate broadcasts are found:
 1. Filter out ended broadcasts (`actualEndTime` present).
@@ -205,18 +204,18 @@ When YouTube is configured, two background loops start automatically at process 
 
 `src/config/channels.json` is independent of the mobile app:
 
-| Internal id | Configured name | Handle |
-|---|---|---|
-| `nasa` | NASA | `@NASA` |
-| `sky-news` | Sky News | `@SkyNews` |
-| `al-jazeera-english` | Al Jazeera English | `@aljazeeraenglish` |
-| `lofi-girl` | Lofi Girl | `@LofiGirl` |
-| `dw-news` | DW News | `@dwnews` |
-| `bloomberg-television` | Bloomberg | `@markets` |
+| App channel ID | Official name | Verified handle | Canonical channel ID |
+| --- | --- | --- | --- |
+| `vistara-news-live` | Vistara News Live | `@vistaranewzlive` | `UCcko36LSLlEQRvncSela3NA` |
+| `pns-raj-news-kannada` | PNS Raj News Kannada 24x7 | `@pnsrajnewskannada24x7` | `UCmzQXTjsQIYiwQ1_4UQlgeg` |
+| `guarantee-news` | Guarantee News | `@guaranteenews` | `UC8_bom1ERrqG-QdEsK98WkA` |
+| `sampoorna-news` | Sampoorna News | `@sampoornanewschannel` | `UC_fA0zorI0nG9vHHmv4-0ww` |
+| `siri-kannada` | Siri Kannada - ಸಿರಿ ಕನ್ನಡ | `@sirikannada` | `UCbrpeOoXQ5_MEJVNF5xwY3A` |
+| `raj-musix-kannada` | Raj Musix Kannada | `@rajmusixkannada` | `UC8Wv45FlYxyseYTTSjMfrBQ` |
 
-These handles are development references, not a content license. Startup rejects any list that is not exactly six unique channels.
+Startup requires exactly six unique channels. Each configured identity is checked against the canonical result from YouTube.
 
-Handle lookup uses `channels.list` with `forHandle`. Live discovery uses `search.list`. Verification uses `videos.list`. `liveBroadcasts.list` is not used (requires OAuth for third-party channels).
+Handle lookup uses `channels.list` with `forHandle`. On startup, the backend checks uploads for active broadcasts before considering quota-controlled `search.list`. Live verification uses `videos.list`.
 
 ## Security
 
@@ -234,7 +233,7 @@ Handle lookup uses `channels.list` with `forHandle`. Live discovery uses `search
 
 **Quota state:** written to `.quota-state.json` so the daily counter survives restarts. This is a single-instance development model. **A multi-instance production deployment must replace this with a shared store (Redis, database row, or equivalent)** so all instances share one counter. Otherwise each instance counts independently and quota is multiplied.
 
-**Live state:** in-memory, single process. After a restart the scheduler re-runs discovery immediately (subject to budget and the persisted `lastDiscoveryAt` timestamps), so live state is restored within one discovery cycle.
+**Live state:** in-memory, single process. After restart, discovery for unknown channels can run immediately if budget permits. The scheduler retries failed searches after a cooldown, checks known video IDs in batches, and keeps the persisted daily search cap.
 
 ## Not in this phase
 

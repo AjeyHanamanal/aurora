@@ -7,11 +7,12 @@ const QUOTA_REASONS = new Set(['quotaExceeded', 'dailyLimitExceeded', 'rateLimit
 
 /**
  * Official YouTube Data API v3 client. Callers inject `fetch` in tests.
- * Live search is intentionally not implemented.
+ * The scheduler owns live and archived search budgeting.
  *
  * @param {{
  *   apiKey: string,
  *   timeoutMs: number,
+ *   tryConsumeData?: () => boolean,
  *   fetchImpl?: typeof fetch,
  *   logger: { error: (message: string, details?: Record<string, unknown>) => void }
  * }} options
@@ -32,6 +33,9 @@ export function createYouTubeService(options) {
       });
     }
 
+    if (resource !== 'search' && options.tryConsumeData && !options.tryConsumeData()) {
+      throw new AppError('QUOTA', 'Daily YouTube data budget is exhausted.', { statusCode: 503 });
+    }
     const url = new URL(`${YOUTUBE_API_BASE}/${resource}`);
     for (const [key, value] of Object.entries(params)) {
       url.searchParams.set(key, value);
@@ -72,7 +76,7 @@ export function createYouTubeService(options) {
         reason,
       });
 
-      if (QUOTA_REASONS.has(reason)) {
+      if (response.status === 429 || QUOTA_REASONS.has(reason)) {
         throw new AppError('QUOTA', 'YouTube API quota is exhausted.', {
           statusCode: 503,
           retryable: true,
@@ -85,6 +89,16 @@ export function createYouTubeService(options) {
       });
     }
 
+    if (!Array.isArray(body?.items) || body.items.some((item) =>
+      item === null || typeof item !== 'object' || Array.isArray(item) ||
+      (resource === 'search' && typeof item.id?.videoId !== 'string') ||
+      ((resource === 'videos' || resource === 'channels') && typeof item.id !== 'string')
+    )) {
+      throw new AppError('INVALID_UPSTREAM', 'YouTube returned an invalid response.', {
+        statusCode: 502,
+        retryable: true,
+      });
+    }
     return body;
   }
 
@@ -123,7 +137,7 @@ export function createYouTubeService(options) {
     for (let index = 0; index < unique.length; index += ID_BATCH_SIZE) {
       const batch = unique.slice(index, index + ID_BATCH_SIZE);
       const body = await request('channels', {
-        part: 'id,snippet',
+        part: 'id,snippet,statistics,contentDetails',
         id: batch.join(','),
       });
 
@@ -141,7 +155,7 @@ export function createYouTubeService(options) {
   /**
    * Discover active public live broadcasts on a channel using search.list.
    *
-   * Quota cost: 100 units per call. Only call this from the background
+   * Search has a separate daily budget. Only call this from the background
    * scheduler — never trigger it inline from an incoming HTTP request.
    *
    * Returns up to `maxResults` candidate video IDs. Callers MUST verify
@@ -207,7 +221,70 @@ export function createYouTubeService(options) {
     return results;
   }
 
-  return { lookupChannelByHandle, getChannelsByIds, searchLiveVideos, getVideoDetails };
+  async function getUploadIds(playlistId) {
+    const body = await request('playlistItems', {
+      part: 'contentDetails', playlistId, maxResults: '50',
+    });
+    return (body?.items ?? []).map((item) => item.contentDetails?.videoId);
+  }
+
+  async function searchCompletedVideos(channelId) {
+    const body = await request('search', {
+      part: 'id', channelId, eventType: 'completed', type: 'video',
+      order: 'date', maxResults: '10',
+    });
+    return (body?.items ?? []).map((item) => item.id?.videoId);
+  }
+
+  async function fetchVideoItems(videoIds) {
+    const ids = [...new Set(videoIds.filter((id) => typeof id === 'string' && /^[\w-]{11}$/.test(id)))].slice(0, 50);
+    if (!ids.length) return [];
+    const body = await request('videos', {
+      part: 'snippet,status,contentDetails,liveStreamingDetails', id: ids.join(','),
+    });
+    return (body?.items ?? []).filter((video) => ids.includes(video.id));
+  }
+
+  function mapRecordedVideos(items, channelId) {
+    const videos = new Map();
+    for (const video of items) {
+      const { snippet, status, contentDetails, liveStreamingDetails } = video;
+      if (snippet?.channelId !== channelId || !snippet.title ||
+          status?.privacyStatus !== 'public' || status.embeddable !== true ||
+          (status.uploadStatus && status.uploadStatus !== 'processed') ||
+          ['live', 'upcoming'].includes(snippet.liveBroadcastContent) ||
+          (liveStreamingDetails && !liveStreamingDetails.actualEndTime)) continue;
+      const publishedAt = liveStreamingDetails?.actualEndTime ?? snippet.publishedAt;
+      if (typeof publishedAt !== 'string' || !Number.isFinite(Date.parse(publishedAt))) continue;
+      videos.set(video.id, {
+        videoId: video.id,
+        title: snippet.title,
+        thumbnailUrl: thumbnail(snippet),
+        publishedAt,
+        duration: contentDetails?.duration ?? null,
+        embeddable: true,
+        kind: liveStreamingDetails ? 'completed' : 'upload',
+      });
+    }
+    return [...videos.values()].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 10);
+  }
+
+  async function getRecordedVideos(ids, channelId) {
+    return mapRecordedVideos(await fetchVideoItems(ids), channelId);
+  }
+
+  async function getUploadsSnapshot(playlistId, channelId) {
+    const items = await fetchVideoItems(await getUploadIds(playlistId));
+    return {
+      videos: mapRecordedVideos(items, channelId),
+      liveCandidateIds: items
+        .filter((item) => item.snippet?.channelId === channelId && item.status?.privacyStatus === 'public')
+        .map(mapVideo).filter(Boolean).map((video) => video.videoId),
+    };
+  }
+
+  return { lookupChannelByHandle, getChannelsByIds, searchLiveVideos, getVideoDetails,
+    getUploadsSnapshot, getRecordedVideos, searchCompletedVideos };
 }
 
 /**
@@ -226,14 +303,17 @@ function mapVideo(item) {
     return null;
   }
 
-  // A broadcast is considered ended when actualEndTime is populated.
   const lsd = record.liveStreamingDetails;
   if (!lsd || typeof lsd !== 'object') {
     return null;
   }
 
-  if (typeof lsd.actualEndTime === 'string' && lsd.actualEndTime.length > 0) {
-    // Broadcast has ended.
+  if (
+    !lsd.actualStartTime ||
+    lsd.actualEndTime ||
+    (record.snippet?.liveBroadcastContent && record.snippet.liveBroadcastContent !== 'live')
+  ) {
+    // Upcoming, ended, and archived streams do not count as live.
     return null;
   }
 
@@ -257,6 +337,7 @@ function mapVideo(item) {
 
   return {
     videoId: record.id,
+    youtubeChannelId: record.snippet?.channelId ?? null,
     title: typeof record.snippet?.title === 'string' ? record.snippet.title : null,
     description:
       typeof record.snippet?.description === 'string' ? record.snippet.description : null,
@@ -290,10 +371,24 @@ function mapChannel(item) {
 
   return {
     youtubeChannelId: record.id,
+    subscriberCount: record.statistics?.hiddenSubscriberCount === false
+      ? optionalCount(record.statistics.subscriberCount) : null,
+    hiddenSubscriberCount: record.statistics?.hiddenSubscriberCount ?? null,
+    uploadsPlaylistId: record.contentDetails?.relatedPlaylists?.uploads ?? null,
     name: typeof record.snippet?.title === 'string' ? record.snippet.title : null,
     description: typeof record.snippet?.description === 'string' ? record.snippet.description : null,
     thumbnailUrl: typeof thumbnailUrl === 'string' ? thumbnailUrl : null,
   };
+}
+
+function thumbnail(snippet) {
+  const images = snippet?.thumbnails;
+  return images?.maxres?.url ?? images?.standard?.url ?? images?.high?.url ?? images?.medium?.url ?? images?.default?.url ?? null;
+}
+
+function optionalCount(value) {
+  return typeof value === 'string' && /^\d+$/.test(value) && Number.isSafeInteger(Number(value))
+    ? Number(value) : null;
 }
 
 /**
@@ -302,7 +397,10 @@ function mapChannel(item) {
 async function readJson(response) {
   try {
     return await response.json();
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      throw new AppError('TIMEOUT', 'YouTube request timed out.', { statusCode: 504, retryable: true });
+    }
     return null;
   }
 }

@@ -7,17 +7,20 @@ type LiveStatusBadgeProps = {
   unavailable: boolean;
 };
 
-export function LiveStatusBadge({ liveCount, unavailable }: LiveStatusBadgeProps) {
-  const label = liveCount !== null
+export function getLiveStatusLabel({ liveCount, unavailable }: LiveStatusBadgeProps) {
+  return liveCount !== null
     ? `${liveCount} LIVE ${liveCount === 1 ? 'CHANNEL' : 'CHANNELS'} NOW`
     : unavailable ? 'LIVE STATUS UNAVAILABLE' : 'CHECKING LIVE CHANNELS';
+}
 
+export function LiveStatusBadge(props: LiveStatusBadgeProps) {
+  const label = getLiveStatusLabel(props);
   return (
     <View style={styles.badge} accessibilityRole="text" accessibilityLabel={label}>
       <View style={styles.dotHalo}>
         <View style={styles.dot} />
       </View>
-      <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+      <Text style={styles.label}>
         {label}
       </Text>
     </View>
@@ -55,6 +58,7 @@ const styles = StyleSheet.create({
   label: {
     ...Typography.caption,
     flexShrink: 1,
+    textAlign: 'center',
     color: Colors.textPrimary,
     fontWeight: '600',
     letterSpacing: 1.05,

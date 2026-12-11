@@ -1,207 +1,144 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import * as ExpoSplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
-import { Animated, BackHandler, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useRef } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AuroraLogo } from '@/components/branding/AuroraLogo';
-import { BrandWordmark } from '@/components/splash/BrandWordmark';
-import { LiveStatusBadge } from '@/components/splash/LiveStatusBadge';
-import { LoadingRing } from '@/components/splash/LoadingRing';
+import { WelcomeLogo } from '@/components/splash/WelcomeLogo';
+import { getLiveStatusLabel, LiveStatusBadge } from '@/components/splash/LiveStatusBadge';
 import { SplashBackground } from '@/components/splash/SplashBackground';
-import { Colors, Spacing, SPLASH_DURATION_MS } from '@/constants/theme';
+import { revealProgress, STELLAR } from '@/components/splash/stellarMotion';
+import { useStellarClock } from '@/components/splash/useStellarClock';
+import { welcomeLayout } from '@/constants/responsiveLayout';
+import { Spacing, Typography } from '@/constants/theme';
 import { useChannels } from '@/hooks/useChannels';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useClientReady } from '@/hooks/useClientReady';
+import { useResponsiveWindow } from '@/hooks/useResponsiveWindow';
 
-/**
- * Animated branded splash. Distinct from the native Expo launch splash,
- * which is hidden as this screen mounts.
- *
- * Navigation is timer-based and does not wait on the network — the
- * ~1.8 s duration allows the ChannelsProvider to begin its first fetch
- * in the background. The live count badge updates if the fetch resolves
- * before navigation fires.
- */
 export function SplashScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const reduceMotion = useReducedMotion();
-  const { width, height } = useWindowDimensions();
-
-  // Read from the shared context — no additional fetch here.
+  const { width, height, fontScale } = useResponsiveWindow();
+  const ready = useClientReady();
+  const focused = useIsFocused();
+  const opening = useRef(false);
+  const { elapsed, introTime, brandTime, still, showFinal, canPause, staticStars, paused, togglePause } = useStellarClock(ready, focused);
   const { verifiedLiveCount, initialised, statusAvailable } = useChannels();
+  const { logoSize, wordmarkWidth, padding } = welcomeLayout(
+    width - (ready ? insets.left + insets.right : 0),
+    height - (ready ? insets.top + insets.bottom : 0),
+    fontScale,
+  );
+  const status = {
+    liveCount: statusAvailable ? verifiedLiveCount : null,
+    unavailable: initialised && !statusAvailable,
+  };
 
-  const [bgOpacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
-  const [logoOpacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
-  const [logoScale] = useState(() => new Animated.Value(reduceMotion ? 1 : 0.94));
-  const [titleOpacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
-  const [titleTranslate] = useState(() => new Animated.Value(reduceMotion ? 0 : 10));
-  const [badgeOpacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
-  const [ringOpacity] = useState(() => new Animated.Value(reduceMotion ? 1 : 0));
+  const logoReveal = useAnimatedStyle(() => {
+    const amount = showFinal ? 1 : revealProgress(brandTime.get(), 0, STELLAR.pnsStart);
+    return { opacity: amount, transform: [{ scale: 0.9 + 0.1 * amount }] };
+  });
+  const detailsReveal = useAnimatedStyle(() => ({
+    opacity: showFinal ? 1 : revealProgress(brandTime.get(), STELLAR.sweepStart, STELLAR.introEnd),
+  }));
 
-  const logoSize = Math.round(Math.min(Math.max(width * 0.34, 108), height * 0.22, 150));
-  const wordmarkWidth = Math.min(width - Spacing.lg * 2, 420);
-  const ringSize = Math.round(Math.min(Math.max(width * 0.16, 58), 76));
+  useFocusEffect(useCallback(() => {
+    opening.current = false;
+  }, []));
 
-  // Prevent Android hardware back from reopening the splash
+  function openChannels() {
+    if (!focused || opening.current) return;
+    opening.current = true;
+    router.navigate('/home');
+  }
+
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
-    return () => subscription.remove();
+    if (Platform.OS === 'android' || Platform.OS === 'ios') ExpoSplashScreen.hide();
   }, []);
-
-  // Timer-based navigation — does not block on network
-  useEffect(() => {
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      if (!cancelled) {
-        router.replace('/home');
-      }
-    }, SPLASH_DURATION_MS);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [router]);
-
-  // Hide the native Expo splash screen
-  useEffect(() => {
-    void ExpoSplashScreen.hideAsync().catch(() => {
-      // Already hidden, or unavailable in this runtime.
-    });
-  }, []);
-
-  // Animate in
-  useEffect(() => {
-    if (reduceMotion) {
-      bgOpacity.setValue(1);
-      logoOpacity.setValue(1);
-      logoScale.setValue(1);
-      titleOpacity.setValue(1);
-      titleTranslate.setValue(0);
-      badgeOpacity.setValue(1);
-      ringOpacity.setValue(1);
-      return;
-    }
-
-    const intro = Animated.parallel([
-      reveal(bgOpacity, 360, 0),
-      reveal(logoOpacity, 480, 120),
-      slide(logoScale, 1, 520, 120),
-      reveal(titleOpacity, 400, 360),
-      slide(titleTranslate, 0, 400, 360),
-      reveal(badgeOpacity, 300, 620),
-      reveal(ringOpacity, 280, 820),
-    ]);
-
-    intro.start();
-
-    return () => {
-      intro.stop();
-      bgOpacity.stopAnimation();
-      logoOpacity.stopAnimation();
-      logoScale.stopAnimation();
-      titleOpacity.stopAnimation();
-      titleTranslate.stopAnimation();
-      badgeOpacity.stopAnimation();
-      ringOpacity.stopAnimation();
-    };
-  }, [
-    badgeOpacity,
-    bgOpacity,
-    logoOpacity,
-    logoScale,
-    reduceMotion,
-    ringOpacity,
-    titleOpacity,
-    titleTranslate,
-  ]);
 
   return (
-    <View style={styles.root} accessibilityLabel="Aurora Stream splash screen">
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: bgOpacity }]}>
-        <SplashBackground />
-      </Animated.View>
-
-      <View
-        style={[
-          styles.content,
-          {
-            paddingTop: insets.top + Spacing.md,
-            paddingBottom: insets.bottom + Spacing.lg,
-          },
-        ]}
+    <View style={styles.root}>
+      {ready && <SplashBackground width={width} height={height} elapsed={elapsed} introTime={introTime} still={still} />}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        contentInsetAdjustmentBehavior="never"
       >
-        <Animated.View style={{ opacity: logoOpacity, transform: [{ scale: logoScale }] }}>
-          <AuroraLogo size={logoSize} />
-        </Animated.View>
-
-        <Animated.View
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={'PNS Media. Ten Channels. One Experience. ' + getLiveStatusLabel(status) + '. Tap to Continue'}
+          onPress={openChannels}
           style={[
-            styles.wordmark,
-            { opacity: titleOpacity, transform: [{ translateY: titleTranslate }] },
+            styles.content,
+            {
+              paddingTop: (ready ? insets.top : 0) + padding,
+              paddingBottom: (ready ? insets.bottom : 0) + padding,
+              paddingLeft: (ready ? insets.left : 0) + padding,
+              paddingRight: (ready ? insets.right : 0) + padding,
+            },
           ]}
         >
-          <BrandWordmark width={wordmarkWidth} />
-        </Animated.View>
+          <View style={styles.brandGroup}>
+            <View style={[styles.identity, { width: wordmarkWidth }]}>
+              <Animated.View style={logoReveal}>
+                <WelcomeLogo width={Math.min(logoSize * 1.65, wordmarkWidth)} />
+              </Animated.View>
+              <Animated.Text style={[styles.tagline, detailsReveal]}>Ten Channels. One Experience.</Animated.Text>
+              <Animated.View style={[styles.badge, detailsReveal]}>
+                <LiveStatusBadge {...status} />
+              </Animated.View>
+            </View>
+          </View>
 
-        <Animated.View style={[styles.badge, { opacity: badgeOpacity }]}>
-          <LiveStatusBadge
-            liveCount={statusAvailable ? verifiedLiveCount : null}
-            unavailable={initialised && !statusAvailable}
-          />
-        </Animated.View>
-
-        <Animated.View style={[styles.ring, { opacity: ringOpacity }]}>
-          <LoadingRing size={ringSize} reduceMotion={reduceMotion} />
-        </Animated.View>
-      </View>
+          <Text style={styles.instruction}>Tap to Continue</Text>
+        </Pressable>
+      </ScrollView>
+      {canPause && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={staticStars ? 'Enable star animation' : paused ? 'Resume star animation' : 'Pause star animation'}
+          onPress={togglePause}
+          style={[styles.motionControl, { top: (ready ? insets.top : 0) + Spacing.xs, right: padding }]}
+        >
+          <Text style={styles.motionLabel}>{staticStars ? 'Enable stars' : paused ? 'Resume stars' : 'Pause stars'}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
 
-function reveal(value: Animated.Value, duration: number, delay: number) {
-  return Animated.sequence([
-    Animated.delay(delay),
-    Animated.timing(value, {
-      toValue: 1,
-      duration,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }),
-  ]);
-}
-
-function slide(value: Animated.Value, toValue: number, duration: number, delay: number) {
-  return Animated.sequence([
-    Animated.delay(delay),
-    Animated.timing(value, {
-      toValue,
-      duration,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }),
-  ]);
-}
-
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: Colors.nearBlack,
-  },
-  content: {
-    flex: 1,
+  root: { flex: 1, backgroundColor: STELLAR.background },
+  scroll: { flex: 1 },
+  scrollContent: { flexGrow: 1 },
+  content: { flexGrow: 1, gap: Spacing.sm },
+  brandGroup: {
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: Spacing.lg,
+    gap: Spacing.md,
   },
-  wordmark: {
-    marginTop: Spacing.xl,
+  identity: { alignItems: 'center', gap: Spacing.sm, flexShrink: 1 },
+  motionControl: {
+    position: 'absolute',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: Spacing.sm,
   },
-  badge: {
-    marginTop: Spacing.lg,
+  motionLabel: { ...Typography.caption, color: '#E2E8F0' },
+  badge: { maxWidth: '100%' },
+  tagline: {
+    ...Typography.caption,
+    color: '#E2E8F0',
+    textAlign: 'center',
+    marginTop: Spacing.xs,
   },
-  ring: {
-    marginTop: Spacing.xxl,
+  instruction: {
+    ...Typography.body,
+    fontWeight: '600',
+    color: '#FFE500',
+    textAlign: 'center',
+    paddingVertical: Spacing.sm,
   },
 });

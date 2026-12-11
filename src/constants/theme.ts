@@ -1,5 +1,5 @@
 /**
- * Aurora Stream design tokens.
+ * PNS Media design tokens.
  * Use these values instead of hardcoding colors, type, or spacing in screens.
  */
 export const Colors = {
@@ -20,13 +20,9 @@ export const Colors = {
   cyanGlow: '#67E8F9',
   metallicSilver: '#E2E8F0',
   metallicBlue: '#7DD3FC',
-  splashTrack: '#0A1F4A',
   glassFill: 'rgba(15, 40, 90, 0.45)',
   glassBorder: 'rgba(125, 211, 252, 0.35)',
 } as const;
-
-/** Animated splash display duration before navigating home (network-independent). */
-export const SPLASH_DURATION_MS = 1800;
 
 export const Typography = {
   title: {

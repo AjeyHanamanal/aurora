@@ -93,7 +93,7 @@ export function ChannelsProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const snapshotStale = Boolean(lastSuccess && (error || rechecking || lastSuccess.data.cache.stale));
+  const snapshotStale = Boolean(lastSuccess && (error || rechecking));
   const channels = (lastSuccess?.data.channels ?? []).map((channel) =>
     snapshotStale && !channel.isStale ? { ...channel, isStale: true } : channel,
   );
@@ -105,7 +105,7 @@ export function ChannelsProvider({ children }: { children: ReactNode }) {
       refreshing,
       error,
       initialised,
-      stale: channels.some((channel) => channel.isStale) || snapshotStale,
+      stale: snapshotStale,
       statusAvailable: channels.some((channel) => confirmedStatus(channel) !== 'unknown'),
       verifiedLiveCount: countVerifiedLive(channels),
       refresh: () => refreshRef.current(),

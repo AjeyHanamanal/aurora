@@ -1,13 +1,10 @@
 import { Router } from 'express';
-
 import { createChannelController } from '../controllers/channel.controller.js';
 
-/**
- * @param {{ getChannels: () => Promise<unknown> }} catalog
- * @param {{ getAll: Function, registerChannelId: Function } | null} [liveStatusService]
- */
-export function createChannelRouter(catalog, liveStatusService = null) {
+export function createChannelRouter(catalog, liveStatusService = null, recent = null, channels = []) {
   const router = Router();
-  router.get('/', createChannelController(catalog, liveStatusService));
+  const controller = createChannelController(catalog, liveStatusService, recent, channels);
+  router.get('/', controller.listChannels);
+  if (recent) router.get('/:channelId/videos', controller.listVideos);
   return router;
 }

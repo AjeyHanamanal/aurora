@@ -1,38 +1,72 @@
 [
   {
-    "id": "nasa",
-    "displayName": "NASA",
-    "youtubeHandle": "@NASA",
-    "youtubeUrl": "https://www.youtube.com/@NASA"
+    "id": "vistara-news-live",
+    "displayName": "Vistara News Live",
+    "youtubeHandle": "@vistaranewzlive",
+    "youtubeUrl": "https://www.youtube.com/@vistaranewzlive",
+    "expectedYouTubeChannelId": "UCcko36LSLlEQRvncSela3NA"
   },
   {
-    "id": "sky-news",
-    "displayName": "Sky News",
-    "youtubeHandle": "@SkyNews",
-    "youtubeUrl": "https://www.youtube.com/@SkyNews"
+    "id": "vistara-news",
+    "displayName": "Vistara News",
+    "youtubeHandle": "@VistaraNews",
+    "youtubeUrl": "https://www.youtube.com/@VistaraNews",
+    "expectedYouTubeChannelId": "UChl-MciRVsq6RPyhaIMceOg"
   },
   {
-    "id": "al-jazeera-english",
-    "displayName": "Al Jazeera English",
-    "youtubeHandle": "@aljazeeraenglish",
-    "youtubeUrl": "https://www.youtube.com/@aljazeeraenglish"
+    "id": "pns-raj-news-kannada",
+    "displayName": "PNS Raj News Kannada 24x7",
+    "youtubeHandle": "@PNSRajNewsKannada24x7",
+    "youtubeUrl": "https://www.youtube.com/@PNSRajNewsKannada24x7",
+    "expectedYouTubeChannelId": "UCmzQXTjsQIYiwQ1_4UQlgeg"
   },
   {
-    "id": "lofi-girl",
-    "displayName": "Lofi Girl",
-    "youtubeHandle": "@LofiGirl",
-    "youtubeUrl": "https://www.youtube.com/@LofiGirl"
+    "id": "raj-musix-kannada",
+    "displayName": "PNS Raj Music Kannada",
+    "youtubeHandle": "@pnsrajmusickannada",
+    "youtubeUrl": "https://www.youtube.com/@pnsrajmusickannada",
+    "expectedYouTubeChannelId": "UCiR6KBld5WRfHon65NbjSYA"
   },
   {
-    "id": "dw-news",
-    "displayName": "DW News",
-    "youtubeHandle": "@dwnews",
-    "youtubeUrl": "https://www.youtube.com/@dwnews"
+    "id": "pns-vistaara-english",
+    "displayName": "PNS Vistaara English",
+    "youtubeHandle": "@PNSVistaaraEnglish",
+    "youtubeUrl": "https://www.youtube.com/@PNSVistaaraEnglish",
+    "expectedYouTubeChannelId": "UCEdluUTrC4-tDH4j96l9f-Q"
   },
   {
-    "id": "bloomberg-television",
-    "displayName": "Bloomberg",
-    "youtubeHandle": "@markets",
-    "youtubeUrl": "https://www.youtube.com/@markets"
+    "id": "siri-kannada",
+    "displayName": "Siri Kannada - ಸಿರಿ ಕನ್ನಡ",
+    "youtubeHandle": "@SiriKannada",
+    "youtubeUrl": "https://www.youtube.com/@SiriKannada",
+    "expectedYouTubeChannelId": "UCbrpeOoXQ5_MEJVNF5xwY3A"
+  },
+  {
+    "id": "guarantee-news",
+    "displayName": "Guarantee News",
+    "youtubeHandle": "@guaranteenews",
+    "youtubeUrl": "https://www.youtube.com/@guaranteenews",
+    "expectedYouTubeChannelId": "UC8_bom1ERrqG-QdEsK98WkA"
+  },
+  {
+    "id": "sampoorna-news",
+    "displayName": "Sampoorna News",
+    "youtubeHandle": "@sampoornanewschannel",
+    "youtubeUrl": "https://www.youtube.com/@sampoornanewschannel",
+    "expectedYouTubeChannelId": "UC_fA0zorI0nG9vHHmv4-0ww"
+  },
+  {
+    "id": "bgs-sjb-group-of-institutions",
+    "displayName": "BGS & SJB group of Institutions - Bengaluru",
+    "youtubeHandle": "@bgssjbgroupofinstitutions",
+    "youtubeUrl": "https://www.youtube.com/@bgssjbgroupofinstitutions",
+    "expectedYouTubeChannelId": "UCi2Q66kKtH7ZO-8gt9qN6fg"
+  },
+  {
+    "id": "vistara-omkara",
+    "displayName": "Vistara Omkara",
+    "youtubeHandle": "@vistaraomkara",
+    "youtubeUrl": "https://www.youtube.com/@vistaraomkara",
+    "expectedYouTubeChannelId": "UCPzdFO96PNk_M821BHW9QqA"
   }
 ]

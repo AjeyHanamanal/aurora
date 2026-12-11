@@ -169,11 +169,13 @@ export function createTestQuotaStore(options = {}) {
   const store = createQuotaStore({
     filePath,
     dailyBudget: options.dailyBudget ?? 80,
+    dailyDataBudget: options.dailyDataBudget,
     now: options.now ?? (() => Date.now()),
     logger: silentLogger,
   });
   return {
     store,
+    filePath,
     cleanup() {
       try { rmSync(dir, { recursive: true, force: true }); } catch { /* ignore */ }
     },

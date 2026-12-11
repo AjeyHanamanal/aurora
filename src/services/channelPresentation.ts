@@ -11,7 +11,8 @@ export function countVerifiedLive(channels: readonly ApiChannel[]): number {
 
 export function channelThumbnails(channel: ApiChannel): string[] {
   const liveThumbnail = confirmedStatus(channel) === 'live' ? channel.liveThumbnailUrl : null;
-  return [...new Set([liveThumbnail, channel.thumbnailUrl].filter((url): url is string => Boolean(url?.trim())))];
+  const recentThumbnail = confirmedStatus(channel) === 'live' ? null : channel.latestVideo?.thumbnailUrl;
+  return [...new Set([liveThumbnail, recentThumbnail, channel.thumbnailUrl].filter((url): url is string => Boolean(url?.trim())))];
 }
 
 export function liveViewerCount(channel: ApiChannel): number | null {

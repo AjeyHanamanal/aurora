@@ -22,7 +22,7 @@ export function createApp(options) {
 
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(cors(createCorsOptions(options.env.nodeEnv)));
+  app.use(cors(createCorsOptions(options.env.nodeEnv, options.env.webOrigins ?? [])));
   app.use(express.json({ limit: '32kb' }));
 
   if (rateLimitEnabled) {
@@ -46,7 +46,7 @@ export function createApp(options) {
   }
 
   app.use('/api/health', createHealthRouter(options.env));
-  app.use('/api/channels', createChannelRouter(options.catalog, options.liveStatusService ?? null));
+  app.use('/api/channels', createChannelRouter(options.catalog, options.liveStatusService ?? null, options.recent, options.channels));
 
   app.use((req, res) => {
     res.status(404).json({
@@ -70,9 +70,9 @@ export function createApp(options) {
  * Native clients do not rely on CORS.
  * @param {string} nodeEnv
  */
-function createCorsOptions(nodeEnv) {
+function createCorsOptions(nodeEnv, webOrigins) {
   if (nodeEnv === 'production') {
-    return { origin: false };
+    return { origin: webOrigins };
   }
 
   return { origin: true };

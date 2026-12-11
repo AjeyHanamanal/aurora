@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { AppError } from '../utils/errors.js';
 
-export const REQUIRED_CHANNEL_COUNT = 6;
+export const REQUIRED_CHANNEL_COUNT = 10;
 
 const HANDLE_PATTERN = /^@[A-Za-z0-9._-]{2,}$/;
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -70,7 +70,12 @@ export function validateChannels(input) {
     ids.add(id);
     handles.add(handleKey);
 
-    return { id, displayName, youtubeHandle, youtubeUrl };
+    const expectedYouTubeChannelId = record.expectedYouTubeChannelId;
+    if (expectedYouTubeChannelId !== undefined &&
+        (typeof expectedYouTubeChannelId !== 'string' || !/^UC[\w-]{22}$/.test(expectedYouTubeChannelId))) {
+      throw new AppError('CONFIGURATION', 'Invalid expected YouTube channel ID.');
+    }
+    return { id, displayName, youtubeHandle, youtubeUrl, expectedYouTubeChannelId };
   });
 }
 

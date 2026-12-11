@@ -25,6 +25,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     borderRadius: Radii.full,
     alignSelf: 'flex-start',
+    maxWidth: '100%',
   },
   live: {
     backgroundColor: 'rgba(239,68,68,0.18)',

@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { View } from 'react-native';
 import Svg, {
   Defs,
@@ -42,41 +43,46 @@ function trianglePoints(scale: number): string {
  */
 export function AuroraLogo({
   size = 128,
-  accessibilityLabel = 'Aurora Stream',
+  accessibilityLabel = 'PNS Media',
 }: AuroraLogoProps) {
+  const id = useId();
+  const outer = `${id}-outer`;
+  const metal = `${id}-metal`;
+  const play = `${id}-play`;
+  const glow = `${id}-glow`;
   return (
     <View accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
       <Svg width={size} height={size} viewBox={`0 0 ${VIEW} ${VIEW}`}>
         <Defs>
-          <LinearGradient id="auroraMetalOuter" x1="0%" y1="0%" x2="100%" y2="100%">
+          <LinearGradient id={outer} x1="0%" y1="0%" x2="100%" y2="100%">
             <Stop offset="0%" stopColor="#F8FAFC" />
             <Stop offset="38%" stopColor={Colors.metallicSilver} />
             <Stop offset="70%" stopColor={Colors.metallicBlue} />
             <Stop offset="100%" stopColor={Colors.royalBlue} />
           </LinearGradient>
-          <LinearGradient id="auroraMetalMid" x1="100%" y1="0%" x2="0%" y2="100%">
+          <LinearGradient id={metal} x1="100%" y1="0%" x2="0%" y2="100%">
             <Stop offset="0%" stopColor={Colors.cyanGlow} />
             <Stop offset="48%" stopColor="#F8FAFC" />
             <Stop offset="100%" stopColor={Colors.metallicBlue} />
           </LinearGradient>
-          <LinearGradient id="auroraPlayFill" x1="0%" y1="0%" x2="80%" y2="100%">
+          <LinearGradient id={play} x1="0%" y1="0%" x2="80%" y2="100%">
             <Stop offset="0%" stopColor="#FFFFFF" />
             <Stop offset="45%" stopColor={Colors.cyanGlow} />
             <Stop offset="100%" stopColor={Colors.accent} />
           </LinearGradient>
-          <RadialGradient id="auroraCoreGlow" cx="46%" cy="50%" rx="38%" ry="38%">
+          <RadialGradient id={glow} cx="46%" cy="50%" rx="38%" ry="38%">
             <Stop offset="0%" stopColor={Colors.cyanGlow} stopOpacity={0.72} />
             <Stop offset="45%" stopColor={Colors.accent} stopOpacity={0.22} />
             <Stop offset="100%" stopColor={Colors.accent} stopOpacity={0} />
           </RadialGradient>
         </Defs>
 
-        <Polygon points={trianglePoints(1.08)} fill="url(#auroraCoreGlow)" />
+        <Polygon points={trianglePoints(1.08)} fill={`url(#${glow})`} />
 
         <Polygon
           points={trianglePoints(1)}
           fill="none"
-          stroke="url(#auroraMetalOuter)"
+          stroke={`url(#${outer})`}
           strokeWidth={7}
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -84,7 +90,7 @@ export function AuroraLogo({
         <Polygon
           points={trianglePoints(0.76)}
           fill="none"
-          stroke="url(#auroraMetalMid)"
+          stroke={`url(#${metal})`}
           strokeWidth={4.5}
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -99,7 +105,7 @@ export function AuroraLogo({
           opacity={0.95}
         />
 
-        <Polygon points={trianglePoints(0.34)} fill="url(#auroraPlayFill)" />
+        <Polygon points={trianglePoints(0.34)} fill={`url(#${play})`} />
         <Polygon
           points={trianglePoints(0.34)}
           fill="none"

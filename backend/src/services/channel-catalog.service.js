@@ -3,8 +3,7 @@ import { AppError } from '../utils/errors.js';
 const CACHE_KEY = 'channel-metadata';
 
 /**
- * Resolve configured handles once, then refresh snippets by batched channel id.
- * Every channel stays `unknown` until a later phase implements live discovery.
+ * Resolve configured handles, then batch profile and statistics refreshes by canonical ID.
  *
  * @param {{
  *   channels: readonly { id: string, displayName: string, youtubeHandle: string, youtubeUrl: string }[],
@@ -23,6 +22,9 @@ const CACHE_KEY = 'channel-metadata';
  */
 export function createChannelCatalog(options) {
   const { channels, youtube, cache, ttlSeconds, youtubeConfigured } = options;
+
+  let failure;
+  let retryAfter = 0;
 
   async function getChannels() {
     if (!youtubeConfigured) {
@@ -44,8 +46,17 @@ export function createChannelCatalog(options) {
     }
 
     try {
-      const value = await cache.coalesce(CACHE_KEY, () => refresh(cached?.value ?? null));
-      const stored = cache.write(CACHE_KEY, value, ttlSeconds);
+      const { value, stored } = await cache.coalesce(CACHE_KEY, async () => {
+        if (Date.now() < retryAfter) throw failure;
+        try {
+          const value = await refresh(cached?.value ?? null);
+          return { value, stored: cache.write(CACHE_KEY, value, ttlSeconds) };
+        } catch (error) {
+          failure = error;
+          retryAfter = Date.now() + 60_000;
+          throw error;
+        }
+      });
       return toResponse(value, {
         fresh: true,
         stale: false,
@@ -83,6 +94,10 @@ export function createChannelCatalog(options) {
 
         try {
           const found = await youtube.lookupChannelByHandle(channel.youtubeHandle);
+          const expected = channel.expectedYouTubeChannelId;
+          if (expected && found.youtubeChannelId !== expected) {
+            return { channel, youtubeChannelId: null, invalid: true };
+          }
           return { channel, youtubeChannelId: found.youtubeChannelId, invalid: false };
         } catch (error) {
           if (error instanceof AppError && error.code === 'INVALID_CHANNEL') {
@@ -109,6 +124,11 @@ export function createChannelCatalog(options) {
           name: meta?.name ?? null,
           thumbnailUrl: meta?.thumbnailUrl ?? null,
           description: meta?.description ?? null,
+          subscriberCount: meta?.subscriberCount ?? null,
+          hiddenSubscriberCount: meta?.hiddenSubscriberCount ?? null,
+          uploadsPlaylistId: meta?.uploadsPlaylistId ?? null,
+          youtubeUrl: entry.youtubeChannelId ? `https://www.youtube.com/channel/${entry.youtubeChannelId}` : null,
+          metadataUpdatedAt: updatedAt,
           status: 'unknown',
           liveVideoId: null,
           updatedAt,

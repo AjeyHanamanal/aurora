@@ -1,109 +1,95 @@
-import { LinearGradient } from 'expo-linear-gradient';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
-import { Colors } from '@/constants/theme';
+import { useId } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { type SharedValue, useAnimatedProps, useDerivedValue } from 'react-native-reanimated';
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-type SplashBackgroundProps = {
-  /** Extra opacity multiplier for fade-in (0–1). */
-  opacity?: number;
-};
+import { convergenceAt, createStars, glowAt, sampleStar, STELLAR } from './stellarMotion';
 
-type StarSpec = {
-  x: number;
-  y: number;
-  r: number;
-  opacity: number;
-};
+const stars = createStars();
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedRect = Animated.createAnimatedComponent(Rect);
+const batches = Array.from({ length: 2 * STELLAR.opacitySteps }, (_, index) => index);
 
-/** Deterministic star field. Upper sky is denser; nothing is random at runtime. */
-const STARS: readonly StarSpec[] = [
-  { x: 0.08, y: 0.06, r: 1.15, opacity: 0.7 },
-  { x: 0.18, y: 0.11, r: 0.7, opacity: 0.4 },
-  { x: 0.31, y: 0.07, r: 0.85, opacity: 0.5 },
-  { x: 0.46, y: 0.09, r: 0.55, opacity: 0.38 },
-  { x: 0.62, y: 0.05, r: 1.2, opacity: 0.62 },
-  { x: 0.74, y: 0.12, r: 0.65, opacity: 0.36 },
-  { x: 0.88, y: 0.08, r: 1.05, opacity: 0.58 },
-  { x: 0.95, y: 0.18, r: 0.7, opacity: 0.32 },
-  { x: 0.12, y: 0.2, r: 0.6, opacity: 0.3 },
-  { x: 0.27, y: 0.18, r: 0.9, opacity: 0.42 },
-  { x: 0.55, y: 0.16, r: 0.5, opacity: 0.28 },
-  { x: 0.81, y: 0.22, r: 0.8, opacity: 0.34 },
-  { x: 0.06, y: 0.34, r: 0.75, opacity: 0.26 },
-  { x: 0.22, y: 0.4, r: 0.5, opacity: 0.2 },
-  { x: 0.92, y: 0.36, r: 0.85, opacity: 0.28 },
-  { x: 0.7, y: 0.32, r: 0.45, opacity: 0.22 },
-  { x: 0.15, y: 0.58, r: 0.55, opacity: 0.16 },
-  { x: 0.84, y: 0.64, r: 0.6, opacity: 0.14 },
-  { x: 0.4, y: 0.72, r: 0.4, opacity: 0.12 },
-  { x: 0.58, y: 0.84, r: 0.45, opacity: 0.1 },
-  { x: 0.1, y: 0.78, r: 0.5, opacity: 0.12 },
-  { x: 0.93, y: 0.8, r: 0.55, opacity: 0.14 },
-];
+function atPixel(value: number) {
+  'worklet';
+  return Math.round(value * 10) / 10;
+}
 
-/**
- * Full-screen sapphire to midnight to near-black field, with a soft
- * radial bloom behind the logo and small glowing stars.
- */
-export function SplashBackground({ opacity = 1 }: SplashBackgroundProps) {
-  const { width, height } = useWindowDimensions();
-  const bloomRadius = Math.max(width, height) * 0.46;
+function makePaths(width: number, height: number, time: number, intro: number) {
+  'worklet';
+  const paths: string[] = [];
+  for (let index = 0; index < 2 * STELLAR.opacitySteps; index++) paths.push('');
+  const sample = { x: 0, y: 0, alpha: 0, sparkle: 0 };
+  const attraction = convergenceAt(intro);
+  const scale = Math.max(0.78, Math.min(1.35, Math.min(width, height) / 370));
+
+  for (const star of stars) {
+    sampleStar(star, time, attraction, sample);
+    const level = Math.min(STELLAR.opacitySteps, Math.round(sample.alpha * 10));
+    if (level === 0) continue;
+    const batch = (star.gold ? STELLAR.opacitySteps : 0) + level - 1;
+    const x = atPixel(sample.x * width);
+    const y = atPixel(sample.y * height);
+    const r = atPixel(star.size * scale);
+    if (star.points) {
+      const ray = atPixel(r * (2.2 + 2.5 * sample.sparkle));
+      const core = atPixel(r * 0.48);
+      paths[batch] += 'M' + x + ',' + atPixel(y - ray) +
+        'L' + atPixel(x + core) + ',' + atPixel(y - core) +
+        'L' + atPixel(x + ray) + ',' + y +
+        'L' + atPixel(x + core) + ',' + atPixel(y + core) +
+        'L' + x + ',' + atPixel(y + ray) +
+        'L' + atPixel(x - core) + ',' + atPixel(y + core) +
+        'L' + atPixel(x - ray) + ',' + y +
+        'L' + atPixel(x - core) + ',' + atPixel(y - core) + 'Z';
+    } else {
+      paths[batch] += 'M' + atPixel(x - r) + ',' + y +
+        'a' + r + ',' + r + ' 0 1 0 ' + 2 * r + ',0a' + r + ',' + r + ' 0 1 0 ' + -2 * r + ',0Z';
+    }
+  }
+
+  return paths;
+}
+
+function StarBatch({ index, paths }: { index: number; paths: SharedValue<string[]> }) {
+  const animatedProps = useAnimatedProps(() => ({ d: paths.get()[index] }));
+  return (<AnimatedPath animatedProps={animatedProps}
+    fill={index < STELLAR.opacitySteps ? STELLAR.silver : STELLAR.gold}
+    opacity={(index % STELLAR.opacitySteps + 1) / 10}
+  />);
+}
+
+interface SplashBackgroundProps {
+  width: number;
+  height: number;
+  elapsed: SharedValue<number>;
+  introTime: SharedValue<number>;
+  still: boolean;
+}
+
+export function SplashBackground({ width, height, elapsed, introTime, still }: SplashBackgroundProps) {
+  const glowId = 'stellar-' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const paths = useDerivedValue(() => makePaths(width, height, still ? 0 : elapsed.get(), still ? 0 : introTime.get()));
+  const glow = useAnimatedProps(() => ({ opacity: still ? 0 : glowAt(introTime.get()) }));
 
   return (
-    <View style={[styles.root, { opacity }]} pointerEvents="none">
-      <LinearGradient
-        colors={[Colors.sapphire, Colors.midnight, Colors.background, Colors.nearBlack]}
-        locations={[0, 0.38, 0.7, 1]}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <RadialGradient id="splashLogoBloom" cx="50%" cy="40%" rx="46%" ry="30%">
-            <Stop offset="0%" stopColor={Colors.accent} stopOpacity={0.22} />
-            <Stop offset="32%" stopColor={Colors.royalBlue} stopOpacity={0.2} />
-            <Stop offset="68%" stopColor={Colors.sapphire} stopOpacity={0.05} />
-            <Stop offset="100%" stopColor={Colors.nearBlack} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-
-        <Circle cx={width * 0.5} cy={height * 0.4} r={bloomRadius} fill="url(#splashLogoBloom)" />
-
-        {STARS.map((star) => {
-          const cx = width * star.x;
-          const cy = height * star.y;
-          return (
-            <Circle
-              key={`halo-${star.x}-${star.y}`}
-              cx={cx}
-              cy={cy}
-              r={star.r * 3.2}
-              fill={Colors.accent}
-              opacity={star.opacity * 0.22}
-            />
-          );
-        })}
-
-        {STARS.map((star) => (
-          <Circle
-            key={`star-${star.x}-${star.y}`}
-            cx={width * star.x}
-            cy={height * star.y}
-            r={star.r}
-            fill={star.opacity > 0.5 ? '#F8FAFC' : Colors.cyanGlow}
-            opacity={star.opacity}
-          />
-        ))}
-      </Svg>
+    <View pointerEvents="none" aria-hidden accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+      {width > 0 && height > 0 && (
+        <Svg width="100%" height="100%" viewBox={'0 0 ' + width + ' ' + height} preserveAspectRatio="none">
+          <Defs>
+            <RadialGradient id={glowId} cx="50%" cy="46%" rx="37%" ry="36%">
+              <Stop offset="0" stopColor="#FFF2C5" stopOpacity={0.77} />
+              <Stop offset="0.24" stopColor="#C9E5FF" stopOpacity={0.42} />
+              <Stop offset="0.60" stopColor="#81B8FF" stopOpacity={0.20} />
+              <Stop offset="1" stopColor="#81B8FF" stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <AnimatedRect width={width} height={height} fill={'url(#' + glowId + ')'} animatedProps={glow} />
+          {batches.map((index) => <StarBatch key={index} index={index} paths={paths} />)}
+        </Svg>
+      )}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  root: {
-    ...StyleSheet.absoluteFill,
-  },
-});

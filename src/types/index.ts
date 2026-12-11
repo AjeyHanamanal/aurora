@@ -1,24 +1,9 @@
 /**
- * Shared domain models for Aurora Stream.
+ * Shared domain models for PNS Media.
  * Live status and stream metadata are populated only after a verified backend response.
  */
 
 export type ChannelStatus = 'live' | 'offline' | 'unknown';
-
-export interface ChannelConfig {
-  /** Stable internal application identifier. Not a YouTube channel ID. */
-  id: string;
-  displayName: string;
-  /** Public handle including the leading @, e.g. `@NASA`. */
-  youtubeHandle: string;
-  /** Public channel URL used as a development reference. */
-  youtubeUrl: string;
-  /**
-   * Canonical YouTube channel ID (UC…).
-   * Null until the backend resolves and verifies the ID.
-   */
-  youtubeChannelId: string | null;
-}
 
 /**
  * Full channel record returned by GET /api/channels.
@@ -34,6 +19,12 @@ export interface ApiChannel {
   /** Channel profile thumbnail URL. */
   thumbnailUrl: string | null;
   description: string | null;
+  youtubeUrl: string | null;
+  subscriberCount: number | null;
+  hiddenSubscriberCount: boolean | null;
+  uploadsPlaylistId: string | null;
+  metadataUpdatedAt: string | null;
+  latestVideo: RecordedVideo | null;
   /** Live status verified by the backend. */
   status: ChannelStatus;
   liveVideoId: string | null;
@@ -66,6 +57,25 @@ export interface ApiChannelsCache {
 export interface ApiChannelsData {
   channels: ApiChannel[];
   cache: ApiChannelsCache;
+}
+
+export interface RecordedVideo {
+  videoId: string;
+  title: string;
+  thumbnailUrl: string | null;
+  publishedAt: string;
+  duration: string | null;
+  embeddable: true;
+  kind: 'upload' | 'completed';
+}
+
+export interface ChannelDetails {
+  channel: ApiChannel;
+  videos: RecordedVideo[];
+  updatedAt: string | null;
+  stale: boolean;
+  unavailable: boolean;
+  quotaExhausted: boolean;
 }
 
 export interface ApiHealth {

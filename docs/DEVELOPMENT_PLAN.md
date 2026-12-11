@@ -1,4 +1,4 @@
-# Aurora Stream — Seven-day waterfall plan
+# PNS Media — Seven-day waterfall plan
 
 Deadline: seven days for development, testing, and production-build **preparation**. Store approval is not guaranteed inside this window.
 
@@ -30,10 +30,12 @@ The foundation and branded splash are in place.
 - Phase 3B added quota-aware live discovery and verification.
 - Phase 3C integrates the splash and home grid with the API, including LAN development, active-only polling, retries and stale status handling.
 
+- Phase 3D adds adaptive portrait and landscape layouts, a tap-to-continue welcome, and Home and Back controls using the existing stack. The Android and iOS device checks remain part of acceptance.
+
 ## Day 4 — Phase 4A: Player and embedding
 
-- Wait for Phase 3C approval.
-- Implement the player route and YouTube IFrame integration.
+- Phase 4 is implemented after approval in the current brief.
+- Use one player route and the official YouTube IFrame Player API for all six channels.
 - Handle embedding permission, unavailable video and channel switching.
 
 ## Day 5 — Phase 5: Resilience

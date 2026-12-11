@@ -1,4 +1,4 @@
-# Aurora Stream — Requirements
+# PNS Media — Requirements
 
 Premium dark-blue mobile application that aggregates six YouTube channels, reports live broadcast status, and plays supported live streams inside the app.
 
@@ -33,20 +33,20 @@ Premium dark-blue mobile application that aggregates six YouTube channels, repor
 
 Tokens live in `src/constants/theme.ts`.
 
-## Temporary development channels
+## Permanent channels
 
-Public handles only. Canonical YouTube channel IDs are **nullable** until the backend resolves and verifies them. Live status is **not** known at this stage.
+The backend verifies the permanent channel handles against the canonical identities below. Live status is checked separately and can change during the day.
 
-| Internal ID | Name | Handle |
-| --- | --- | --- |
-| `nasa` | NASA | `@NASA` |
-| `sky-news` | Sky News | `@SkyNews` |
-| `al-jazeera-english` | Al Jazeera English | `@aljazeeraenglish` |
-| `lofi-girl` | Lofi Girl | `@LofiGirl` |
-| `dw-news` | DW News | `@dwnews` |
-| `bloomberg-television` | Bloomberg Television | `@markets` |
+| App channel ID | Official name | Verified handle | Canonical channel ID |
+| --- | --- | --- | --- |
+| `vistara-news-live` | Vistara News Live | `@vistaranewzlive` | `UCcko36LSLlEQRvncSela3NA` |
+| `pns-raj-news-kannada` | PNS Raj News Kannada 24x7 | `@pnsrajnewskannada24x7` | `UCmzQXTjsQIYiwQ1_4UQlgeg` |
+| `guarantee-news` | Guarantee News | `@guaranteenews` | `UC8_bom1ERrqG-QdEsK98WkA` |
+| `sampoorna-news` | Sampoorna News | `@sampoornanewschannel` | `UC_fA0zorI0nG9vHHmv4-0ww` |
+| `siri-kannada` | Siri Kannada - ಸಿರಿ ಕನ್ನಡ | `@sirikannada` | `UCbrpeOoXQ5_MEJVNF5xwY3A` |
+| `raj-musix-kannada` | Raj Musix Kannada | `@rajmusixkannada` | `UC8Wv45FlYxyseYTTSjMfrBQ` |
 
-These channels may block embedding, may not be live, and are development references only. Client channels replace this list later.
+Channels may go offline or disable embedding. The player falls back to an eligible recording from the same channel when available.
 
 ## Out of scope until later phases
 

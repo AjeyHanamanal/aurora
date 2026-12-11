@@ -15,6 +15,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { createQuotaStore } from '../src/services/quota-store.js';
 import { createLiveStatusService } from '../src/services/live-status.service.js';
 import { createYouTubeService } from '../src/services/youtube.service.js';
 import { AppError } from '../src/utils/errors.js';
@@ -979,3 +980,92 @@ async function triggerStatusCheck(service) {
     await service._runStatusCheckPass();
   }
 }
+
+it('retries a failed startup search after cooldown even with an older persisted discovery', async () => {
+  let clock = Date.now();
+  const { store, cleanup } = createTestQuotaStore({ now: () => clock, dailyBudget: 8 });
+  try {
+    store.recordDiscovery('nasa');
+    let attempts = 0;
+    const service = createLiveStatusService({
+      channels: [SAMPLE_CHANNELS[0]],
+      youtube: {
+        async searchLiveVideos() {
+          if (++attempts === 1) throw new AppError('TIMEOUT', 'Synthetic timeout');
+          return [];
+        },
+      },
+      quotaStore: store,
+      liveDiscoveryIntervalMs: 7_200_000,
+      liveStatusCheckIntervalMs: 60_000,
+      staleAfterMs: 180_000,
+      youtubeConfigured: true,
+      logger: silentLogger,
+      now: () => clock,
+    });
+    service.registerChannelId('nasa', NASA_UC);
+    await triggerDiscovery(service);
+    assert.equal(service.getAll(new Map())[0].status, 'unknown');
+    await triggerDiscovery(service);
+    assert.equal(attempts, 1);
+    clock += 900_000;
+    await triggerDiscovery(service);
+    assert.equal(attempts, 2);
+    clock += 180_001;
+    assert.equal(service.getAll(new Map())[0].status, 'offline');
+    assert.equal(service.getAll(new Map())[0].isStale, false);
+    clock += 7_200_000;
+    assert.equal(service.getAll(new Map())[0].isStale, true);
+  } finally {
+    cleanup();
+  }
+});
+it('rechecks a verified video after restart with zero search budget', async () => {
+  const { store, filePath, cleanup } = createTestQuotaStore({ dailyBudget: 0 });
+  const videoId = 'fixture1234';
+  let owner = NASA_UC;
+  let searches = 0;
+  const config = {
+    youtube: {
+      async searchLiveVideos() { searches++; return []; },
+      async getVideoDetails(ids) {
+        assert.deepEqual(ids, [videoId]);
+        return [{ videoId, youtubeChannelId: owner, title: 'Verified fixture', concurrentViewers: 4 }];
+      },
+    },
+    liveDiscoveryIntervalMs: 7_200_000,
+    liveStatusCheckIntervalMs: 60_000,
+    staleAfterMs: 180_000,
+    youtubeConfigured: true,
+    logger: silentLogger,
+  };
+  try {
+    store.rememberVerifiedVideo('nasa', NASA_UC, videoId);
+    const service = createLiveStatusService({
+      ...config,
+      channels: [SAMPLE_CHANNELS[0]],
+      quotaStore: store,
+    });
+    service.registerChannelId('nasa', NASA_UC);
+    assert.equal(service.getAll(new Map())[0].status, 'unknown');
+    await service._runStatusCheckPass();
+    assert.equal(service.getAll(new Map())[0].concurrentViewers, 4);
+
+    const reopenedStore = createQuotaStore({ filePath, dailyBudget: 0, logger: silentLogger });
+    const reopenedService = createLiveStatusService({
+      ...config, channels: [SAMPLE_CHANNELS[0]], quotaStore: reopenedStore,
+    });
+    reopenedService.registerChannelId('nasa', NASA_UC);
+    assert.equal(reopenedService.getAll(new Map())[0].status, 'unknown');
+    await reopenedService._runStatusCheckPass();
+    assert.equal(reopenedService.getAll(new Map())[0].status, 'live');
+
+    owner = SKY_UC;
+    await reopenedService._runStatusCheckPass();
+    assert.equal(reopenedService.getAll(new Map())[0].status, 'unknown');
+    assert.equal(reopenedStore.getVerifiedVideo('nasa', NASA_UC), null);
+    assert.equal(searches, 0);
+  } finally {
+    cleanup();
+  }
+});

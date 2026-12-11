@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Aurora Stream",
+    "name": "PNS Media",
     "slug": "aurora-stream",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "aurora-stream",
     "userInterfaceStyle": "dark",
@@ -27,7 +27,7 @@
       "userInterfaceStyle": "dark"
     },
     "web": {
-      "output": "server",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

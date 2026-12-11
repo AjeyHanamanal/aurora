@@ -1,6 +1,6 @@
-# Aurora Stream project status
+# PNS Media project status
 
-**Current phase** is Phase 3C, frontend and backend integration. Phase 4A is pending approval.
+**Current phase** is Phase 4, permanent channel integration, dynamic branding and embedded playback.
 
 - Phase 1 set up Expo Router, app identity and the branded splash.
 - Phase 2 added the six-channel home grid.
@@ -17,8 +17,25 @@
 - Expo Doctor passed (20 of 20 checks).
 - Expo exported Android and iOS bundles successfully.
 - The Express smoke test returned healthy on loopback and the Windows LAN address. With YouTube disabled, the channels endpoint returned the expected HTTP 503 configuration error.
-- Physical Android and iOS testing and credentialed end-to-end verification are pending.
+- The project brief reports that Phase 3C passed on a physical Android phone with real YouTube channel data.
 
-## Remaining phases
+## Phase 3D
 
-Phase 4A adds the approved player route and YouTube embedding behavior. Subsequent work covers resilience and device validation, accessibility and performance, deployment, and store-build preparation. Production requires confirmed app identifiers, authorized channels, a backend hosting and quota plan, and store accounts and assets.
+- Welcome waits for a tap and continues to show the live count from the shared provider.
+- The two-column portrait grid adapts to wider landscape layouts and scrolls between the safe-area header and footer.
+- The back arrow and Home button return to welcome through the existing stack. Refresh and polling remain in the shared provider.
+
+## Phase 3D validation
+
+- TypeScript, Expo lint, and Expo Doctor passed. Doctor completed all 20 checks on retry.
+- All 17 frontend tests and 45 backend tests passed. Layout calculations covered eight portrait sizes, their landscape equivalents, and font scales of 100%, 150%, and 200%.
+- A browser rehearsal with a mocked API exercised the rendered grid at 16 viewport sizes, welcome wait and tap, Home, Back, repeat navigation, and unavailable-backend retry. A second smoke test verified the final route anchor and return from a direct link.
+- Android and iOS bundle exports passed.
+- Phase 3D still needs physical-device checks for Android Back, the iOS edge-swipe, system text scaling, safe areas, and real channel data.
+
+## Phase 4
+
+- Vistara News Live replaces NASA in the first slot. The official API verified `@vistaranewzlive`, canonical ID `UCcko36LSLlEQRvncSela3NA`, and uploads playlist `UUcko36LSLlEQRvncSela3NA`.
+- The running local API returned the official profile picture, a current embeddable live broadcast and viewer data. The uploads feed supplied no eligible recordings during the smoke test.
+- The reusable Expo Router player uses the official YouTube embed, latest-video selection and manual refresh. Back and Home stop the player by leaving its route. Backgrounding unmounts the player without clearing the user’s selected video.
+- Signed builds, physical-device playback, fullscreen and store submission remain separate acceptance checks.

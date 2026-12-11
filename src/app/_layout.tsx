@@ -1,17 +1,19 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import Head from 'expo-router/head';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { Platform } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 import '@/global.css';
 import { ChannelsProvider } from '@/hooks/ChannelsContext';
 
-void SplashScreen.preventAutoHideAsync();
+export const unstable_settings = { anchor: 'index' };
 
-SplashScreen.setOptions({
-  duration: 400,
-  fade: true,
-});
+if (Platform.OS === 'android' || Platform.OS === 'ios') {
+  void SplashScreen.preventAutoHideAsync().catch(() => SplashScreen.hide());
+  SplashScreen.setOptions({ duration: 400, fade: true });
+}
 
 const navigationTheme = {
   ...DarkTheme,
@@ -29,6 +31,9 @@ const navigationTheme = {
 export default function RootLayout() {
   return (
     <ThemeProvider value={navigationTheme}>
+      <Head>
+        <title>PNS Media</title>
+      </Head>
       {/*
         ChannelsProvider sits outside the navigator so both the splash screen
         (index route) and the home screen share the same fetch result without
@@ -38,6 +43,7 @@ export default function RootLayout() {
         <StatusBar style="light" />
         <Stack
           screenOptions={{
+            title: 'PNS Media',
             headerShown: false,
             contentStyle: { backgroundColor: Colors.background },
           }}
@@ -52,10 +58,11 @@ export default function RootLayout() {
           <Stack.Screen
             name="home"
             options={{
-              animation: 'fade',
+              animation: 'slide_from_right',
               gestureEnabled: true,
             }}
           />
+          <Stack.Screen name="channel/[id]" />
         </Stack>
       </ChannelsProvider>
     </ThemeProvider>

@@ -1,27 +1,10 @@
-/**
- * 2-column × 3-row channel grid.
- *
- * Uses FlatList for performant rendering. The grid is always exactly 2 columns
- * matching the design spec. numColumns is fixed; layout adapts to screen width.
- */
-
-import {
-    ActivityIndicator,
-    FlatList,
-    RefreshControl,
-    StyleSheet,
-    Text,
-    View,
-    useWindowDimensions,
-} from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { ChannelCard } from '@/components/home/ChannelCard';
+import { CHANNEL_GRID_GAP, CHANNEL_GRID_MAX_WIDTH, CHANNEL_GRID_PADDING, channelGridLayout } from '@/constants/responsiveLayout';
 import { Colors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { ApiChannel } from '@/types';
-
-const NUM_COLUMNS = 2;
-const COLUMN_GAP = Spacing.sm;
-const PADDING_H = Spacing.md;
 
 interface ChannelGridProps {
   channels: ApiChannel[];
@@ -30,130 +13,106 @@ interface ChannelGridProps {
   stale: boolean;
   refreshing: boolean;
   onRefresh: () => void;
-  onChannelPress?: (channel: ApiChannel) => void;
+  onChannelPress: (id: string) => void;
 }
 
-export function ChannelGrid({
-  channels,
-  loading,
-  error,
-  stale,
-  refreshing,
-  onRefresh,
-  onChannelPress,
-}: ChannelGridProps) {
-  const { width } = useWindowDimensions();
-  const cardWidth = (width - PADDING_H * 2 - COLUMN_GAP) / NUM_COLUMNS;
-
-  if (loading && channels.length === 0) {
-    return (
-      <View style={styles.centred}>
-        <ActivityIndicator size="large" color={Colors.accent} />
-        <Text style={styles.loadingText}>Loading channels…</Text>
-      </View>
-    );
-  }
-
-  if (channels.length === 0) {
-    return (
-      <View style={styles.centred}>
-        <Text style={styles.errorText}>{error ? 'Unable to load channels' : 'No channels available'}</Text>
-        {error && <Text style={styles.errorDetail}>{error}</Text>}
-        <Text accessibilityRole="button" style={styles.retryHint} onPress={refreshing ? undefined : onRefresh}>
-          {refreshing ? 'Retrying…' : 'Tap to retry'}
-        </Text>
-      </View>
-    );
-  }
+export function ChannelGrid({ channels, loading, error, stale, refreshing, onRefresh, onChannelPress }: ChannelGridProps) {
+  const { width, height, fontScale } = useWindowDimensions();
+  const [availableWidth, setAvailableWidth] = useState(0);
+  const { columns, cardWidth } = channelGridLayout(width, height, availableWidth, fontScale);
 
   return (
-    <FlatList
-      data={channels}
-      keyExtractor={(item) => item.id}
-      numColumns={NUM_COLUMNS}
-      columnWrapperStyle={styles.row}
-      contentContainerStyle={styles.list}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={Colors.accent}
-          colors={[Colors.accent]}
-          progressBackgroundColor={Colors.surface}
+    <View style={styles.frame} onLayout={(event) => setAvailableWidth(event.nativeEvent.layout.width)}>
+      {availableWidth > 0 && (
+        <FlatList
+          key={columns}
+          style={styles.scroll}
+          data={channels}
+          keyExtractor={(item) => item.id}
+          numColumns={columns}
+          columnWrapperStyle={styles.row}
+          contentContainerStyle={[styles.list, channels.length === 0 && styles.emptyList]}
+          contentInsetAdjustmentBehavior="never"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={Colors.accent}
+              colors={[Colors.accent]}
+              progressBackgroundColor={Colors.surface}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.centred}>
+              {loading ? (
+                <>
+                  <ActivityIndicator size="large" color={Colors.accent} />
+                  <Text style={styles.detail}>Loading channels…</Text>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.errorText}>{error ? 'Unable to load channels' : 'No channels available'}</Text>
+                  {error && <Text style={styles.detail}>{error}</Text>}
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={refreshing}
+                    onPress={onRefresh}
+                    style={styles.retryButton}
+                  >
+                    <Text style={styles.retryHint}>{refreshing ? 'Retrying…' : 'Tap to retry'}</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={{ width: cardWidth }}>
+              <ChannelCard channel={item} onPress={() => onChannelPress(item.id)} />
+            </View>
+          )}
+          ListHeaderComponent={
+            stale && channels.length > 0 ? (
+              <View style={styles.errorBanner}>
+                <Text style={styles.errorBannerText}>
+                  {error ? 'Refresh failed. Showing last known channel information.' : refreshing ? 'Checking channel status…' : 'Showing cached channel information. Live status is unavailable.'}
+                </Text>
+              </View>
+            ) : undefined
+          }
         />
-      }
-      renderItem={({ item }) => (
-        <View style={{ width: cardWidth }}>
-          <ChannelCard channel={item} onPress={onChannelPress} />
-        </View>
       )}
-      ListHeaderComponent={
-        stale ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorBannerText}>
-              {error ? 'Refresh failed. Showing last known channel information.' : 'Some channel information is out of date or awaiting verification.'}
-            </Text>
-          </View>
-        ) : undefined
-      }
-    />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  frame: { flex: 1, width: '100%', maxWidth: CHANNEL_GRID_MAX_WIDTH, alignSelf: 'center', minWidth: 0 },
+  scroll: { flex: 1 },
   list: {
-    paddingHorizontal: PADDING_H,
+    paddingHorizontal: CHANNEL_GRID_PADDING,
     paddingTop: Spacing.md,
-    paddingBottom: Spacing.xxl,
-    gap: COLUMN_GAP,
+    paddingBottom: Spacing.md,
+    gap: CHANNEL_GRID_GAP,
   },
-  row: {
-    gap: COLUMN_GAP,
-    marginBottom: COLUMN_GAP,
-  },
-  centred: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.lg,
-    gap: Spacing.sm,
-  },
-  loadingText: {
-    ...Typography.body,
-    color: Colors.textSecondary,
-    marginTop: Spacing.sm,
-  },
+  emptyList: { flexGrow: 1, justifyContent: 'center' },
+  row: { gap: CHANNEL_GRID_GAP },
+  centred: { alignItems: 'center', paddingHorizontal: Spacing.sm, gap: Spacing.sm },
   errorText: {
     ...Typography.body,
     fontWeight: '600',
     color: Colors.textPrimary,
     textAlign: 'center',
   },
-  errorDetail: {
-    ...Typography.caption,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-  },
-  retryHint: {
-    ...Typography.body,
-    color: Colors.accent,
-    marginTop: Spacing.sm,
-    textDecorationLine: 'underline',
-  },
+  detail: { ...Typography.caption, color: Colors.textSecondary, textAlign: 'center' },
+  retryButton: { minHeight: 48, justifyContent: 'center', paddingHorizontal: Spacing.md },
+  retryHint: { ...Typography.body, color: Colors.accent, textDecorationLine: 'underline' },
   errorBanner: {
     backgroundColor: 'rgba(239,68,68,0.1)',
     borderRadius: Radii.sm,
     paddingVertical: Spacing.xs + 2,
     paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
     borderWidth: 1,
     borderColor: 'rgba(239,68,68,0.25)',
-    marginHorizontal: 0,
   },
-  errorBannerText: {
-    ...Typography.caption,
-    color: Colors.live,
-    textAlign: 'center',
-  },
+  errorBannerText: { ...Typography.caption, color: Colors.live, textAlign: 'center' },
 });
